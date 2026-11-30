@@ -260,7 +260,12 @@ jobs:
 
           Screenshots of this commit: $shots
           EOF
-          gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" \
+          # A pushed tag already names its commit; only a dev tag is new.
+          target=()
+          if [ "$CHANNEL" = dev ]; then
+            target=(--target "$GITHUB_SHA")
+          fi
+          gh release create "$TAG" --draft --prerelease ${target[@]+"${target[@]}"} \
             --title "BlazeFast $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
           gh release upload "$TAG" "dist/$DMG" dist/checksums.txt dist/checksums.txt.sig
           gh release edit "$TAG" --draft=false
