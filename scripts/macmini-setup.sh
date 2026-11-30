@@ -74,11 +74,6 @@ if launchctl print "$domain/$login_item_label" >/dev/null 2>&1; then
     echo "login), or under System Settings > General > Login Items, then run this again." >&2
     exit 1
 fi
-if [ -f "$HOME/Library/LaunchAgents/me.paolino.zapfast.plist" ]; then
-    echo "An older ZapFast login item is in ~/Library/LaunchAgents/me.paolino.zapfast.plist." >&2
-    echo "ZapFast turns it into Start at login when it starts; remove the file first." >&2
-    exit 1
-fi
 
 version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)"
 

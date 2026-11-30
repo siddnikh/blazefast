@@ -15,7 +15,7 @@ Copyright: Copyright (c) 2026 Carmine Paolino
 ShortDescription: A fast, lightweight, native WhatsApp client
 Description: |-
   ZapFast is a small, fast WhatsApp client with no browser engine. It links to your phone as a companion device and keeps your chats in an encrypted archive on your computer. It sends and receives messages, photos, videos, voice messages, stickers and polls, holds several WhatsApp numbers in one window, and takes custom colour themes.
-  ZapFast was previously called FastsApp. It is not affiliated with WhatsApp or Meta.
+  ZapFast is not affiliated with WhatsApp or Meta.
   It needs a graphics driver with OpenGL 2.1 or newer.
 Moniker: zapfast
 Tags:

@@ -102,13 +102,10 @@
       </Component>
       <!--
         Taking over an Inno Setup install: its uninstaller and Settings > Apps
-        entry go, and never run, because they would delete these files. The
-        fastsapp.exe copy Inno kept for updaters up to 0.16.5 goes too: those
-        updaters only run the setup program, and ZapFast deletes the copy itself.
+        entry go, and never run, because they would delete these files.
       -->
       <Component Id="InnoTakeover" Guid="{3C068BE2-C306-4ECD-BE60-510E137D8AB2}" Condition="INNOFOLDER">
         <RemoveFile Id="InnoUninstaller" Name="unins000.*" On="install" />
-        <RemoveFile Id="LegacyExe" Name="fastsapp.exe" On="install" />
         <RemoveRegistryKey Root="HKCU" Action="removeOnInstall"
           Key="Software\Microsoft\Windows\CurrentVersion\Uninstall\{F2512314-384A-4002-9933-AB840FD01639}_is1" />
         <RegistryValue Root="HKCU" Key="Software\ZapFast"
@@ -124,8 +121,6 @@
           <!-- Ties notifications and the taskbar to this shortcut. -->
           <ShortcutProperty Key="System.AppUserModel.ID" Value="me.paolino.zapfast" />
         </Shortcut>
-        <!-- The shortcuts from before the rename. -->
-        <RemoveFile Id="LegacyStartMenuShortcut" Name="FastsApp.lnk" On="install" />
         <RegistryValue Root="HKCU" Key="Software\ZapFast"
           Name="StartMenuShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
@@ -134,7 +129,6 @@
           Target="[#ZapFastExe]" WorkingDirectory="INSTALLFOLDER">
           <ShortcutProperty Key="System.AppUserModel.ID" Value="me.paolino.zapfast" />
         </Shortcut>
-        <RemoveFile Id="LegacyDesktopShortcut" Name="FastsApp.lnk" On="install" />
         <RegistryValue Root="HKCU" Key="Software\ZapFast"
           Name="DesktopShortcut" Type="integer" Value="1" KeyPath="yes" />
       </Component>
@@ -151,8 +145,6 @@
       own process is a separate helper and has quit ZapFast first.
     -->
     <util:CloseApplication Id="ZapFastRunning" Target="zapfast.exe"
-      Property="ZAPFASTRUNNING" RebootPrompt="no" />
-    <util:CloseApplication Id="LegacyRunning" Target="fastsapp.exe"
       Property="ZAPFASTRUNNING" RebootPrompt="no" />
     <CustomAction Id="RefuseWhileRunning"
       Error="ZapFast is running. Quit ZapFast, then try again." />

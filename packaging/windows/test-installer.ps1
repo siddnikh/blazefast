@@ -84,7 +84,6 @@ Inno "0.18.0" "/VERYSILENT /SUPPRESSMSGBOXES /NORESTART /CURRENTUSER /TASKS=desk
 Check (Test-Path (Join-Path $defaultFolder "unins000.exe")) "Inno installs its uninstaller"
 Check (Test-Path $innoKey) "Inno registers in Settings > Apps"
 Check (Test-Path $desktop) "Inno makes the desktop shortcut"
-Check (Test-Path (Join-Path $defaultFolder "fastsapp.exe")) "Inno keeps the copy for old updaters"
 
 # 2. The MSI, run the way the updater runs it.
 $v1 = Msi "0.18.1"
@@ -95,7 +94,6 @@ Check (Test-Path (Join-Path $defaultFolder "zapfast-installer.txt")) "the instal
 Check (-not (Test-Path (Join-Path $defaultFolder "unins000.exe"))) "Inno's uninstaller is gone"
 Check (-not (Test-Path (Join-Path $defaultFolder "unins000.dat"))) "Inno's uninstall log is gone"
 Check (-not (Test-Path $innoKey)) "Inno's Settings > Apps entry is gone"
-Check (-not (Test-Path (Join-Path $defaultFolder "fastsapp.exe"))) "the copy kept for old updaters is gone"
 Check ((Entries) -eq 1) "Settings > Apps lists ZapFast once"
 Check (Test-Path $startMenu) "the Start menu shortcut is there"
 Check (Test-Path $desktop) "the desktop shortcut is kept"

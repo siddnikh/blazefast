@@ -144,7 +144,7 @@ jobs:
           set -- dist/native-packages/packages/"$TARGET"/appimage/zapfast-*-"$ARCH".AppImage
           test "$#" -eq 1
           chmod +x "$1"
-          "$1" --appimage-extract-and-run --version | grep -Ex '(zapfast|fastsapp) [0-9]+\.[0-9]+\.[0-9]+.*'
+          "$1" --appimage-extract-and-run --version | grep -Ex 'zapfast [0-9]+\.[0-9]+\.[0-9]+.*'
 
   user-installer:
     name: User installer

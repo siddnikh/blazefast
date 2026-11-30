@@ -46,8 +46,6 @@ Requires:       libXi.so.6()(64bit)
 Requires:       libXrandr.so.2()(64bit)
 Recommends:     google-noto-color-emoji-fonts
 Recommends:     xdg-desktop-portal
-Provides:       fastsapp = %{version}-%{release}
-Obsoletes:      fastsapp < %{version}-%{release}
 
 %description
 ZapFast is a native WhatsApp client for the desktop, written in Rust with

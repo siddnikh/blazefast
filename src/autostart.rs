@@ -31,16 +31,12 @@ pub struct LoginItem {
 }
 
 impl LoginItem {
-    /// Reads the login item, after moving an older macOS registration over.
+    /// Reads the login item.
     pub fn read(&mut self, wake: impl Fn() + Send + 'static) {
         self.spawn(
-            move || {
-                #[cfg(target_os = "macos")]
-                move_launch_agent();
-                Outcome {
-                    state: Ok(autostart().state()),
-                    changed: false,
-                }
+            move || Outcome {
+                state: Ok(autostart().state()),
+                changed: false,
             },
             wake,
         );
@@ -100,28 +96,6 @@ pub fn switch(state: State) -> Option<bool> {
         State::Unsupported => None,
         State::Off => Some(false),
         State::On(_) | State::NeedsApproval(_) => Some(true),
-    }
-}
-
-/// ZapFast 0.19 and earlier wrote their own LaunchAgent. Registers the bundled
-/// agent in its place and deletes the old file, once; a copy that cannot
-/// register (one run outside its bundle) leaves the file as it is.
-#[cfg(target_os = "macos")]
-fn move_launch_agent() {
-    let Some(home) = std::env::var_os("HOME") else {
-        return;
-    };
-    let old = std::path::Path::new(&home).join("Library/LaunchAgents/me.paolino.zapfast.plist");
-    if !old.is_file() {
-        return;
-    }
-    match autostart().set(Some(Start::Hidden)) {
-        Ok(_) => {
-            if let Err(error) = std::fs::remove_file(&old) {
-                log::warn!("could not remove the old login item: {error}");
-            }
-        }
-        Err(error) => log::info!("the old login item stays: {error}"),
     }
 }
 

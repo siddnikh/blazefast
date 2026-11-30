@@ -29,9 +29,6 @@ nfpm:
   homepage: https://zapfast.rocks
   description: Fast native WhatsApp client
   license: MIT
-  provides: [fastsapp]
-  conflicts: [fastsapp]
-  replaces: [fastsapp]
   contents:
   - src: "@PAYLOAD@/zapfast-v@VERSION@-@TARGET@/zapfast"
     dst: "/usr/bin/zapfast"
