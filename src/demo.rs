@@ -3688,6 +3688,8 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             // A list wide enough for the whole chip row, which scrolls out of
             // sight at the default width.
             "wide" => app.settings.sidebar_width = 560.0,
+            // The narrowest list column.
+            "slim" => app.settings.sidebar_width = 260.0,
             "search" => {
                 app.search = "do".into();
                 let mut hits = Vec::new();
@@ -9853,6 +9855,7 @@ mod tests {
             "agents-off",
             "agents-tailnet",
             "agents-advanced",
+            "agents,slim",
             "chat-search",
             "chat-search-day",
             "chat-search-rtl",

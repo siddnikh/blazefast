@@ -933,6 +933,11 @@ fn agent_section(app: &App) -> Section {
             if theme::soft_button(ui, &palette, Some(Icon::Sparkle), &label, false).clicked() {
                 let actions = crate::ui::rail::Destination::Agents.actions(app);
                 app.actions.extend(actions);
+                // A narrow window shows the list column only with no chat
+                // open.
+                if super::narrow(ui.ctx()) && app.open_chat.is_some() {
+                    app.actions.push(Action::CloseChat);
+                }
             }
         },
     );

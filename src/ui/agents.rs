@@ -17,11 +17,19 @@ use crate::theme::{self, Icon, Palette};
 use super::widgets;
 
 /// The prompts step 3 offers to copy.
-pub const PROMPTS: [&str; 3] = [
-    "What did I miss in my unread chats?",
-    "Ask for access to my Family chat, then summarize today.",
-    "Draft a reply to the last message in Family, I'll approve it.",
-];
+pub fn prompts(locale: crate::i18n::Locale) -> [Cow<'static, str>; 3] {
+    [
+        gettext(locale, "What did I miss in my unread chats?"),
+        gettext(
+            locale,
+            "Ask for access to my Family chat, then summarize today.",
+        ),
+        gettext(
+            locale,
+            "Draft a reply to the last message in Family, I'll approve it.",
+        ),
+    ]
+}
 
 /// The size of each step's drawing.
 const DRAWING: Vec2 = vec2(44.0, 30.0);
@@ -212,8 +220,8 @@ fn connect(app: &mut App, ui: &mut egui::Ui) {
 
     step(ui, &palette, 3, &gettext(locale, "Try it"), paint_approved);
     note(ui, &palette, &gettext(locale, "Ask your agent:"));
-    for prompt in PROMPTS {
-        prompt_row(app, ui, &gettext(locale, prompt));
+    for prompt in prompts(locale) {
+        prompt_row(app, ui, &prompt);
     }
 }
 

@@ -143,7 +143,7 @@ pub(crate) fn item_card(app: &mut App, ui: &mut egui::Ui, item: Waiting) {
                         if theme::pill_button(
                             ui,
                             &palette,
-                            &crate::i18n::gettext(locale, "Send, and always allow in this chat"),
+                            &crate::i18n::gettext(locale, "Send and always allow"),
                             false,
                         )
                         .clicked()
@@ -275,7 +275,13 @@ pub(crate) fn access_switches(
 fn switch_row(app: &App, ui: &mut egui::Ui, label: &str, on: &mut bool) {
     let palette = app.palette;
     ui.horizontal(|ui| {
-        theme::text(ui, label, theme::regular(13.5), palette.text);
+        // The label wraps in what the switch leaves, so a narrow column
+        // never pushes the switch out of its card.
+        let room = (ui.available_width() - 40.0 - ui.spacing().item_spacing.x).max(40.0);
+        ui.scope(|ui| {
+            ui.set_max_width(room);
+            theme::paragraph(ui, label, theme::regular(13.5), palette.text);
+        });
         ui.with_layout(Layout::right_to_left(Align::Center), |ui| {
             let response = crate::ui::widgets::switch(ui, &palette, on);
             theme::reveal_focus(&response);
