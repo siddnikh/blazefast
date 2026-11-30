@@ -7,11 +7,12 @@ still describes everything else.
 
 ## Changes from upstream
 
-- **Update checks are off by default.** An upstream release installed by
-  the updater would replace this build. New settings files start with
-  **Check for updates** off, and nothing downloads or installs unless it is
-  turned on. A `settings.json` written by an upstream build keeps the value
-  it saved, which upstream saved as on: turn it off once under Settings.
+- **Updates come from this fork only.** The updater trusts only this fork's
+  update key (`assets/update-public-key.hex`), so no upstream release can
+  install, and **Check for updates** is on in new settings files. A
+  `settings.json` that saved it as off keeps it off: turn it on once under
+  Settings. A development build (`0.21.4-dev.12`) is offered newer
+  development builds; a stable build only stable releases.
 - **The device session is encrypted.** Each account's `session.db` (the
   linked device's identity and Signal keys) is a SQLCipher database, as the
   archive already was, with its own random key in the login keychain under
@@ -48,6 +49,72 @@ still describes everything else.
   recording, a video or a download is under way, and wakes at least once a
   minute regardless.
 - **A LaunchAgent and a setup script** for running unattended, below.
+
+## Development builds
+
+Every push to `mcp` runs two workflows on GitHub.
+
+**macOS build** (`.github/workflows/macos-build.yml`) builds the universal
+app with the `preview` profile and publishes it as the prerelease
+`v<next patch>-dev.<run number>`, for example `v0.21.4-dev.12` while
+`Cargo.toml` says 0.21.3. The workflow writes that version into the build
+itself, so nothing is edited by hand, and each build is newer than the one
+before. The release carries `blazefast-v<version>-macos-universal.dmg`,
+`checksums.txt` and `checksums.txt.sig`, which is what the updater reads.
+The newest ten development releases are kept. A newer push cancels a build
+still running for the same branch. Pushing a `blazefast-<version>` tag
+(`blazefast-0.21.3-preview.2`) publishes a DMG under that tag instead, for a
+manual download; the updater only reads `v` tags, so it never offers those.
+
+Install one development DMG by hand once. From then on BlazeFast finds the
+next development build itself (Settings > System > Check for updates), and
+the update keeps the linked account, the chats and the keychain's **Always
+Allow** answers: the bundle id (`io.github.siddnikh.blazefast`), the data
+folders and the keychain service stay the same, and every build is signed
+with the same certificate, so its designated requirement (`certificate leaf
+= H"6b7d89a0..."`) does not change. The workflow fails if the requirement
+ever names a code hash. The first signed build asks once more if the copy
+before it was signed ad hoc. The certificate is self-signed, not Apple's, so
+the first manual install needs **Open Anyway** under System Settings >
+Privacy & Security. Updates BlazeFast downloads itself carry no quarantine
+flag, so they should not need it again.
+
+**Screenshots** (`.github/workflows/screenshots.yml`) renders the chat, the
+AI agents page (top, bottom, and with a tailnet address) and Settings, dark
+and light, with `--demo-shot`. Pushes commit them to the `screenshots`
+branch: one folder per commit, `latest/`, and a README showing them, keeping
+the last 20 commits. The commit gets a `screenshots` status linking to its
+folder. Pull requests get the images as a run artifact.
+
+### Signing secrets
+
+The repository's Actions secrets:
+
+- `BLAZEFAST_CODESIGN_P12`: the "BlazeFast Development" code-signing
+  certificate and key, a base64 PKCS#12 file.
+- `BLAZEFAST_CODESIGN_P12_PASSWORD`: its password.
+- `BLAZEFAST_UPDATE_SIGNING_KEY`: the Ed25519 update signing key (PKCS#8
+  PEM) whose public half is `assets/update-public-key.hex`.
+
+Backups live in `~/.config/blazefast/signing/` on the development Mac, outside
+any checkout. Never commit them; GitHub cannot give a secret back.
+
+### Rotating keys
+
+- **Code signing certificate.** A new certificate changes the designated
+  requirement, so each keychain item asks once more after the update that
+  brings it. Make one as the original was made (CN only, no organizational
+  unit, which would give the app a Team ID and make the updater ask
+  Gatekeeper, which refuses a self-signed app), export it with
+  `openssl pkcs12 -export -legacy`, and replace both `BLAZEFAST_CODESIGN_*`
+  secrets with `gh secret set`.
+- **Update key.** Installed builds trust only the key they embed. Generate a
+  new key (`openssl genpkey -algorithm ed25519`), add its public half to
+  `additional_publisher_keys` in `src/updates.rs` and ship builds signed with
+  the old key until installs have it, then move it to
+  `assets/update-public-key.hex`, replace `BLAZEFAST_UPDATE_SIGNING_KEY`, and
+  drop the old key. If the old key is lost or leaked, install the next build
+  by hand instead.
 
 ## Mac mini setup
 
