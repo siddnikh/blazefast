@@ -960,6 +960,10 @@ pub struct App {
     /// Sleep and wake as the system reports them. Tests and demo runs get a
     /// fixed one that reads nothing from the machine.
     power: fastframe_power::Power,
+    /// Held while no window exists: App Nap would otherwise throttle the
+    /// timers and the connection of a process with no window, and the
+    /// linked device would fall behind until the window opened.
+    hidden_activity: Option<fastframe_power::Activity>,
     /// The desktop portal's light or dark preference, which winit does not
     /// report on Linux. Tests and demo runs read none.
     #[cfg(target_os = "linux")]
@@ -1820,6 +1824,7 @@ impl App {
             account_wheeled: None,
             tray_colour_checked: None,
             power: fastframe_power::Power::fixed(Default::default()),
+            hidden_activity: None,
             #[cfg(target_os = "linux")]
             system_appearance: None,
             #[cfg(test)]
@@ -2227,6 +2232,11 @@ impl App {
         self.window_focused = false;
         self.hide_intent = false;
         self.wants_show = false;
+        if self.hidden_activity.is_none() {
+            self.hidden_activity = Some(fastframe_power::Activity::begin(
+                "Staying connected with the window closed",
+            ));
+        }
         for index in 0..self.accounts.len() {
             let composing = index == self.active;
             let unquoted: Vec<ChatId> = self.accounts[index]
@@ -2818,6 +2828,7 @@ impl App {
         self.theme_transition = fastframe_theme::Transition::default();
         self.zoom_applied = false;
         self.window_hidden = false;
+        self.hidden_activity = None;
         self.paste_keys = PasteKeys::default();
         self.hide_intent = false;
         self.wants_show = false;
@@ -21037,6 +21048,18 @@ mod tests {
         let kept = &app.conversations[open].messages;
         assert_eq!(kept.len(), RESIDENT_ROWS);
         assert_eq!(kept.last().unwrap().id, "m399");
+    }
+
+    #[test]
+    fn closing_the_window_holds_an_activity_until_one_is_made_again() {
+        let mut app = app();
+        assert!(app.hidden_activity.is_none());
+        app.window_gone();
+        assert!(app.hidden_activity.is_some());
+        app.window_gone();
+        assert!(app.hidden_activity.is_some());
+        app.attach(&egui::Context::default());
+        assert!(app.hidden_activity.is_none());
     }
 
     #[test]
