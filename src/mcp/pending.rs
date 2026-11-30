@@ -260,6 +260,16 @@ impl Store {
         expired
     }
 
+    /// When the oldest waiting item expires, so a window that sleeps between
+    /// events wakes to take it out of the menu.
+    pub fn next_expiry(&self) -> Option<Instant> {
+        self.waiting_replies()
+            .map(|reply| reply.created)
+            .chain(self.waiting_access().map(|request| request.created))
+            .min()
+            .map(|created| created + WAIT)
+    }
+
     /// Forgets everything, as when the server stops.
     pub fn clear(&mut self) {
         self.replies.clear();

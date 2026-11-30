@@ -563,6 +563,33 @@ mod tests {
     }
 
     #[test]
+    fn a_hidden_app_wakes_when_a_waiting_request_expires() {
+        let (mut app, _commands) = app();
+        app.window_gone();
+        let now = Instant::now();
+        assert_eq!(app.next_headless_deadline(now), None);
+        let account = app.account().id.clone();
+        let made = now - (crate::mcp::pending::WAIT - Duration::from_secs(10));
+        let id = app
+            .mcp
+            .shared
+            .state()
+            .pending
+            .add_access(account, OPEN.into(), made)
+            .unwrap();
+        assert_eq!(
+            app.next_headless_deadline(now),
+            Some(Duration::from_secs(10))
+        );
+        app.mcp
+            .shared
+            .state()
+            .pending
+            .answer_access(&id, false, now);
+        assert_eq!(app.next_headless_deadline(now), None);
+    }
+
+    #[test]
     fn the_app_lock_holds_every_agent_choice() {
         for action in [
             AgentAction::Review,

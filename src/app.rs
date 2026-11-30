@@ -2443,6 +2443,8 @@ impl App {
             }));
         }
         deadlines.extend(self.search_due.map(left));
+        // New agent requests wake the app themselves; expiring ones do not.
+        deadlines.extend(self.mcp.shared.state().pending.next_expiry().map(left));
         if self.composing
             && self.open_chat.is_some()
             && let Some(last) = self.last_keystroke

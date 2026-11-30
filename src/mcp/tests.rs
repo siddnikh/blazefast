@@ -2,6 +2,7 @@ use std::io::{Read, Write};
 use std::net::TcpStream;
 use std::path::PathBuf;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicUsize, Ordering};
 use std::time::{Duration, Instant};
 
 use serde_json::{Value, json};
@@ -26,6 +27,7 @@ const READ: AgentAccess = AgentAccess {
 
 struct Fixture {
     _dir: tempfile::TempDir,
+    wakes: Arc<AtomicUsize>,
     archive: Archive,
     shared: Arc<Shared>,
     commands: mpsc::UnboundedReceiver<Command>,
@@ -73,8 +75,12 @@ fn fixture() -> Fixture {
     archive.set_agent_access(LOCKED, READ, 1).unwrap();
     archive.set_locked(LOCKED, true).unwrap();
 
+    let wakes = Arc::new(AtomicUsize::new(0));
+    let woken = Arc::clone(&wakes);
     let shared = Arc::new(Shared::new(
-        || {},
+        move || {
+            woken.fetch_add(1, Ordering::SeqCst);
+        },
         Box::new(|path| Archive::reader_for_test(path, &KEY)),
     ));
     let (sender, commands) = mpsc::unbounded_channel();
@@ -96,6 +102,7 @@ fn fixture() -> Fixture {
     );
     Fixture {
         _dir: dir,
+        wakes,
         archive,
         shared,
         commands,
@@ -325,6 +332,23 @@ async fn a_reply_waits_for_the_owner_under_the_chat_it_names() {
         .await;
         assert!(refused.is_err(), "{chat} {text:?} queued");
     }
+}
+
+/// The window sleeps between events, so every new item for the owner must
+/// wake it, or the menu would show it up to a minute late.
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_new_request_or_reply_wakes_the_window() {
+    let fixture = fixture();
+    let before = fixture.wakes.load(Ordering::SeqCst);
+    call(&fixture, "request_chat_access", json!({ "chat": OTHER }))
+        .await
+        .unwrap();
+    let requested = fixture.wakes.load(Ordering::SeqCst);
+    assert!(requested > before);
+    call(&fixture, "send_reply", json!({ "chat": OPEN, "text": "hi" }))
+        .await
+        .unwrap();
+    assert!(fixture.wakes.load(Ordering::SeqCst) > requested);
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
