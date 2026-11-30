@@ -998,8 +998,11 @@ Closing the window keeps ZapFast linked in the tray, unless **Keep running when
 the window closes** is off, which also leaves out the tray icon. On macOS,
 closing the window always keeps ZapFast running in the Dock, as other Mac apps
 do: click the Dock icon to reopen the window, and turn off **Show in the menu
-bar** if you do not want the menu bar icon. With the icon, click it to open its
-menu, then choose **Show or hide ZapFast**. On Linux and Windows, click the tray icon to reopen it, and click it
+bar** if you do not want the menu bar icon. With the icon, click it to open a
+panel with your unread count, the chats AI agents can read, and any requests
+waiting for your approval, with buttons to open the window or quit. Escape, a
+click elsewhere, or another click on the icon closes it. Right-click the icon
+(or Control-click it) for its menu, with **Show or hide ZapFast**. On Linux and Windows, click the tray icon to reopen it, and click it
 again to hide a window that is in front. Launching the
 app again reopens the window on every platform. To quit, use **Quit** in the
 tray menu, or **Quit** in the Dock icon's menu on macOS, or on Linux **Quit ZapFast** in the
@@ -1024,7 +1027,7 @@ does not count toasts remaining in Windows notification history. On macOS, the
 Dock icon shows the number of unread chats in a red badge. The icon and
 badge stay with the app when its window is closed and reopened. A macOS
 source build run through Cargo uses ZapFast's icon too. Starting hidden
-lets you open the first window from the menu-bar menu. On Linux and
+lets you open the first window from the menu-bar panel or menu. On Linux and
 Windows, notifications show the chat picture. On Linux, Windows, and macOS, a
 click on a notification opens the chat at the message it announced. This holds for the 32 most recent tracked notifications on all three platforms;
 older notifications remain in system history without a message click listener.

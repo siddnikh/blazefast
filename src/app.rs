@@ -1366,8 +1366,8 @@ const TRAY_DOUBLE_CLICK: Duration = Duration::from_millis(500);
 
 /// What a tray click asks for: a left click on Linux, or the menu's first
 /// entry, toggles the window, and a left click on Windows does through
-/// [`App::tray_click`]; a Dock click on macOS shows it. Clicking the macOS
-/// menu-bar icon opens its menu.
+/// [`App::tray_click`]; a Dock click on macOS shows it. A left click on the
+/// macOS menu-bar icon opens the panel instead, and a right click its menu.
 fn tray_action(event: fastframe_tray::Event, window_hidden: bool) -> Option<Action> {
     use fastframe_tray::Event;
     Some(match event {
