@@ -37,8 +37,10 @@ tailscale serve --bg --https=8443 http://127.0.0.1:8765
 Then enter your machine's tailnet name, such as `mini.example.ts.net`, under
 **Tailnet name** in the same settings section. The server refuses requests
 whose `Host` header names anything other than `localhost`, `127.0.0.1`, `::1`
-and that one name, which protects it from DNS rebinding. It also refuses any
-request a web browser sends with an `Origin` header.
+and that one name, which protects it from DNS rebinding. It also refuses every
+request that carries an `Origin` header, whatever it names, `localhost`
+included: web browsers send one with every cross-site request, while agents
+such as Claude Code's HTTP transport send none and are let in.
 
 With a tailnet name set, **Copy setup command** gives the tailnet address. By
 hand, the command is:
@@ -62,12 +64,35 @@ it, the tool works on the account on screen.
 | `list_chats` | Chats with name, kind, unread count and permissions. Filters: `all`, `groups`, `direct`, `unread`. |
 | `get_unread` | Every unread chat, with the unread messages of allowed chats. |
 | `read_messages` | An allowed chat's messages, paged with `before_cursor`, at most 100 at a time. |
-| `search_messages` | Searches allowed chats. |
+| `search_messages` | Searches allowed chats, through the archive's full-text index once it is built. |
 | `get_chat_info` | An allowed chat's description and members. |
 | `request_chat_access` | Asks you to allow a chat. |
 | `send_reply` | Proposes a reply in an allowed chat. |
 | `get_reply_status` | Whether a reply or request is `pending`, `sending`, `sent` (with the message id), `discarded`, `allowed`, `denied`, `expired` or `failed` (with the reason). |
-| `wait_for_messages` | Waits up to 60 seconds for new messages after a cursor. |
+| `wait_for_messages` | Waits up to `timeout` seconds, at most 60, for new messages after a cursor. |
+
+## Chat and person handles
+
+Agents never see a WhatsApp id, which for a person is their phone number.
+Chats are named by handles such as `c_k3vq...`, and the people who wrote
+messages or belong to a group by handles such as `p_7xbn...`. A handle is a
+keyed hash (HMAC-SHA256) of the account and the id, so it stays the same
+across restarts but reveals nothing about the number behind it. Every tool
+that takes a chat takes its handle, as `list_chats` gives it; a raw id names
+no chat. Quoted replies still use message ids.
+
+The key is 32 random bytes made once and kept in the Keychain beside the
+token (account `mcp-handle-key`). Deleting it gives every chat and person new
+handles the next time the server starts, so agents must list chats again.
+
+A chat or person with no saved or profile name is called "Unnamed contact"
+or "Unknown", never by their number. The account itself is called by your
+profile name, or "Account 1" when ZapFast knows only your number. A mention
+inside a message, which WhatsApp writes as `@` and the person's number, is
+given as `@` and their name. Any other number written in the text of a
+message in an allowed chat is part of that message and is shown as written.
+
+## What agents see of each chat
 
 For a chat you have not allowed, agents see only its name, kind, unread count
 and whether it is marked unread. Locked chats do not exist for agents at all.
@@ -91,7 +116,8 @@ in the menu-bar item or in the window:
 - Up to three replies and three read requests have slots in the menu; the
   rest are behind **more waiting: Review…**.
 
-Replies wait 30 minutes, then expire. At most five replies may wait in one
+Replies and read requests wait 30 minutes, then expire and leave the menu,
+even while the window is closed. At most five replies may wait in one
 chat, and thirty in all. Agents may make at most ten replies or requests a
 minute and 120 tool calls a minute.
 
