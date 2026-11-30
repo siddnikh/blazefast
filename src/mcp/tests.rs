@@ -739,8 +739,30 @@ fn the_server_wants_the_token_and_a_known_host() {
     assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
 }
 
+/// The status of an `initialize` carrying `origin` as its Origin header, or
+/// no Origin at all.
+fn status_with_origin(port: u16, origin: Option<&str>) -> String {
+    let body = initialize().to_string();
+    let origin = origin.map_or(String::new(), |origin| format!("Origin: {origin}\r\n"));
+    let request = format!(
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\n{origin}Authorization: Bearer {TOKEN}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut head = [0u8; 12];
+    stream.read_exact(&mut head).unwrap();
+    String::from_utf8_lossy(&head[9..12]).into_owned()
+}
+
+/// A browser page sends an Origin with every cross-site POST, so any Origin
+/// is refused; agents such as Claude Code's HTTP transport send none and
+/// must still get in.
 #[test]
-fn the_server_rejects_a_browser_origin() {
+fn the_server_refuses_any_origin_and_serves_clients_without_one() {
     let fixture = fixture();
     let running = server::start(
         Arc::clone(&fixture.shared),
@@ -751,17 +773,15 @@ fn the_server_rejects_a_browser_origin() {
         Zeroizing::new(TOKEN.to_owned()),
     )
     .unwrap();
-    let body = initialize().to_string();
-    let request = format!(
-        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\nAuthorization: Bearer {TOKEN}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
-        body.len()
-    );
-    let mut stream = TcpStream::connect(("127.0.0.1", running.port)).unwrap();
-    stream
-        .set_read_timeout(Some(Duration::from_secs(5)))
-        .unwrap();
-    stream.write_all(request.as_bytes()).unwrap();
-    let mut head = [0u8; 12];
-    stream.read_exact(&mut head).unwrap();
-    assert_eq!(&head[9..12], b"403");
+    let port = running.port;
+    assert_eq!(status_with_origin(port, None), "200");
+    let same_host = format!("http://127.0.0.1:{port}");
+    for origin in [
+        "https://evil.example",
+        same_host.as_str(),
+        "http://localhost",
+        "null",
+    ] {
+        assert_eq!(status_with_origin(port, Some(origin)), "403", "{origin}");
+    }
 }
