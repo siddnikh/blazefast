@@ -1,0 +1,55 @@
+name: Preview DMG
+
+# Builds a universal (Apple silicon and Intel) BlazeFast.app with the preview
+# profile, wraps it in the styled DMG and attaches it to a prerelease named
+# after the tag. Ad-hoc signed only: there is no Developer ID yet.
+on:
+  push:
+    tags: ["blazefast-*"]
+
+permissions:
+  contents: write
+
+env:
+  CARGO_TERM_COLOR: always
+
+jobs:
+  dmg:
+    name: macOS universal preview
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: dtolnay/rust-toolchain@stable
+        with:
+          targets: aarch64-apple-darwin,x86_64-apple-darwin
+
+      - name: Build both architectures
+        run: |
+          cargo build --locked --profile preview --target aarch64-apple-darwin
+          cargo build --locked --profile preview --target x86_64-apple-darwin
+
+      - name: Universal app
+        run: |
+          mkdir -p dist
+          lipo -create \
+            target/aarch64-apple-darwin/preview/blazefast \
+            target/x86_64-apple-darwin/preview/blazefast \
+            -output dist/blazefast
+          version="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          bash packaging/macos/bundle.sh dist/blazefast dist/BlazeFast.app "$version"
+          lipo "dist/BlazeFast.app/Contents/MacOS/blazefast" -verify_arch x86_64 arm64
+
+      - name: Disk image
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet dmgbuild Pillow
+          "$RUNNER_TEMP/venv/bin/python" packaging/macos/dmg.py --name BlazeFast \
+            dist/BlazeFast.app "dist/$GITHUB_REF_NAME-macos-universal.dmg"
+
+      - name: Prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release create "$GITHUB_REF_NAME" "dist/$GITHUB_REF_NAME-macos-universal.dmg" \
+            --prerelease --title "BlazeFast preview ($GITHUB_REF_NAME)" \
+            --notes "A preview build of BlazeFast, work in progress. Universal: runs natively on Apple silicon and Intel Macs. Not signed by Apple yet: after the first launch is blocked, open System Settings > Privacy & Security and click Open Anyway."

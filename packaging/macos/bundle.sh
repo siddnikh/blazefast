@@ -45,6 +45,11 @@ sounds="$here/../../assets/sounds"
 cp "$sounds/receive.wav" "$app/Contents/Resources/blazefast-receive.wav"
 cp "$sounds/alert.wav" "$app/Contents/Resources/blazefast-alert.wav"
 
+# MIT asks that the copyright and permission notices travel with every copy,
+# ZapFast's included, so the app carries them itself.
+cp "$here/../../LICENSE" "$app/Contents/Resources/LICENSE"
+cp "$here/../../THIRD-PARTY-NOTICES.md" "$app/Contents/Resources/THIRD-PARTY-NOTICES.md"
+
 # Attach the microphone entitlement before native-packages preserves it when
 # replacing the ad-hoc signature with a hardened Developer ID signature.
 if [ -n "${CODESIGN_IDENTITY:-}" ]; then
