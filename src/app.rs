@@ -19522,7 +19522,7 @@ mod tests {
         let secret = |identity: &str| {
             keyring_core::api::CredentialStoreApi::build(
                 &*store,
-                "rocks.zapfast.ZapFast",
+                "io.github.siddnikh.blazefast",
                 identity,
                 None,
             )

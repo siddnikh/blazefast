@@ -154,7 +154,7 @@ mod tests {
     fn session_entry(store: &keyring_core::mock::Store, path: &Path) -> keyring_core::Entry {
         store
             .build(
-                "rocks.zapfast.ZapFast",
+                "io.github.siddnikh.blazefast",
                 &crate::archive::key_identity(DatabaseKind::Session, path).unwrap(),
                 None,
             )

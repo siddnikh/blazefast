@@ -10,8 +10,8 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 const HEADER: &[u8; 16] = b"SQLite format 3\0";
-/// The keyring service every ZapFast secret is filed under.
-pub const SERVICE: &str = "rocks.zapfast.ZapFast";
+/// The keyring service every BlazeFast secret is filed under.
+pub const SERVICE: &str = "io.github.siddnikh.blazefast";
 
 /// An encrypted database of an account, each with a key of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
