@@ -30,6 +30,6 @@ jobs:
           cp /tmp/blazefast-flathub/cargo-sources.json packaging/flatpak/
       - uses: flatpak/flatpak-github-actions/flatpak-builder@v6
         with:
-          manifest-path: packaging/flatpak/rocks.zapfast.ZapFast.yml
+          manifest-path: packaging/flatpak/io.github.siddnikh.BlazeFast.yml
           bundle: blazefast-test-x86_64.flatpak
           cache: false

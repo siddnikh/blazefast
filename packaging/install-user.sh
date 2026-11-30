@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Installs a source build for the current user: the binary, the icon, and a
-# launcher entry that opens ZapFast with no terminal.
+# launcher entry that opens BlazeFast with no terminal.
 #
 # Usage: packaging/install-user.sh [binary] [prefix]
 #   binary  the built executable (default: target/release/blazefast)
@@ -95,4 +95,4 @@ fi
 
 echo "Installed $installed"
 echo "Installed $apps_dir/blazefast.desktop (Exec=\"$installed\")"
-echo "ZapFast now opens from the application launcher."
+echo "BlazeFast now opens from the application launcher."

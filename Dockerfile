@@ -1,4 +1,4 @@
-# The environment for ZapFast's Linux checks (formatting, clippy, tests,
+# The environment for BlazeFast's Linux checks (formatting, clippy, tests,
 # rustdoc), so any machine with Docker can run them through Takt. It holds
 # only the tools: the checkout is mounted at run time, never copied in.
 # Debian 12 is what Linux releases build on (release.yml), and the packages

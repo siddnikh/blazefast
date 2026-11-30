@@ -6,7 +6,7 @@ self:
   ...
 }:
 let
-  cfg = config.programs.zapfast;
+  cfg = config.programs.blazefast;
   json = pkgs.formats.json { };
   # paths.rs: ProjectDirs::from("io.github", "siddnikh", "blazefast").
   configDir =
@@ -14,25 +14,25 @@ let
       "${config.home.homeDirectory}/Library/Application Support/io.github.siddnikh.blazefast"
     else
       "${config.xdg.configHome}/blazefast";
-  declared = json.generate "zapfast-settings.json" cfg.settings;
+  declared = json.generate "blazefast-settings.json" cfg.settings;
   jq = lib.getExe pkgs.jq;
   readSecret = key: path: ''
     if [[ -r ${lib.escapeShellArg path} ]]; then
-      zapfastSecrets+=(--rawfile ${lib.escapeShellArg key} ${lib.escapeShellArg path})
+      blazefastSecrets+=(--rawfile ${lib.escapeShellArg key} ${lib.escapeShellArg path})
     else
-      warnEcho ${lib.escapeShellArg "ZapFast: cannot read ${path}, keeping the current ${key}"}
+      warnEcho ${lib.escapeShellArg "BlazeFast: cannot read ${path}, keeping the current ${key}"}
     fi
   '';
 in
 {
-  options.programs.zapfast = {
-    enable = lib.mkEnableOption "ZapFast, a native WhatsApp client";
+  options.programs.blazefast = {
+    enable = lib.mkEnableOption "BlazeFast, a native WhatsApp client";
 
     package = lib.mkOption {
       type = lib.types.package;
       default = self.packages.${pkgs.stdenv.hostPlatform.system}.default;
-      defaultText = lib.literalExpression "zapfast.packages.\${pkgs.stdenv.hostPlatform.system}.default";
-      description = "The ZapFast package to install.";
+      defaultText = lib.literalExpression "blazefast.packages.\${pkgs.stdenv.hostPlatform.system}.default";
+      description = "The BlazeFast package to install.";
     };
 
     settings = lib.mkOption {
@@ -46,18 +46,18 @@ in
         }
       '';
       description = ''
-        Keys merged into ZapFast's `settings.json` on every activation. Keys
+        Keys merged into BlazeFast's `settings.json` on every activation. Keys
         left out keep whatever the app last saved, so window geometry, recent
         emoji and the lock verifiers survive. A key declared here is reset on
         the next activation if it is changed in the app. Per-account preferences
         such as read receipts live in each account's own file and cannot be
-        declared here. Restart ZapFast after
+        declared here. Restart BlazeFast after
         activation: it reads the file at start, and its next save writes back
         the values it holds in memory.
 
         Values are copied to the Nix store, which every local user can read.
         Give secrets, such as proxy credentials or `giphy_key`, through
-        {option}`programs.zapfast.secretFiles` instead.
+        {option}`programs.blazefast.secretFiles` instead.
       '';
     };
 
@@ -66,7 +66,7 @@ in
       default = { };
       example = lib.literalExpression ''
         {
-          proxy = config.sops.secrets.zapfast-proxy.path;
+          proxy = config.sops.secrets.blazefast-proxy.path;
         }
       '';
       description = ''
@@ -85,7 +85,7 @@ in
     assertions = [
       {
         assertion = builtins.all (key: !(cfg.settings ? ${key})) (builtins.attrNames cfg.secretFiles);
-        message = "programs.zapfast: a key cannot be in both settings and secretFiles.";
+        message = "programs.blazefast: a key cannot be in both settings and secretFiles.";
       }
     ];
 
@@ -93,36 +93,36 @@ in
 
     # settings.json cannot be a store symlink: the app replaces it whole on
     # every change and keeps its own state in it.
-    home.activation.zapfastSettings = lib.mkIf (cfg.settings != { } || cfg.secretFiles != { }) (
+    home.activation.blazefastSettings = lib.mkIf (cfg.settings != { } || cfg.secretFiles != { }) (
       lib.hm.dag.entryAfter [ "writeBoundary" ] ''
-        zapfastDir=${lib.escapeShellArg configDir}
-        zapfastFile="$zapfastDir/settings.json"
-        run mkdir -p -m 700 "$zapfastDir"
-        if [[ ! -e "$zapfastFile" ]]; then
+        blazefastDir=${lib.escapeShellArg configDir}
+        blazefastFile="$blazefastDir/settings.json"
+        run mkdir -p -m 700 "$blazefastDir"
+        if [[ ! -e "$blazefastFile" ]]; then
           # A file without a version is migrated as one from older releases,
           # which would replace an explicit beige or black wallpaper.
-          zapfastBase='{"version":1}'
-        elif zapfastBase=$(${jq} -ce objects "$zapfastFile" 2>/dev/null); then
+          blazefastBase='{"version":1}'
+        elif blazefastBase=$(${jq} -ce objects "$blazefastFile" 2>/dev/null); then
           :
         else
-          warnEcho "ZapFast: $zapfastFile is not a JSON object, leaving it unchanged"
-          zapfastBase=
+          warnEcho "BlazeFast: $blazefastFile is not a JSON object, leaving it unchanged"
+          blazefastBase=
         fi
-        if [[ -z "$zapfastBase" ]]; then
+        if [[ -z "$blazefastBase" ]]; then
           :
         elif [[ -v DRY_RUN ]]; then
-          echo "Would merge ${declared} into $zapfastFile"
+          echo "Would merge ${declared} into $blazefastFile"
         else
-          zapfastSecrets=()
+          blazefastSecrets=()
           ${lib.concatStrings (lib.mapAttrsToList readSecret cfg.secretFiles)}
-          zapfastTmp=$(mktemp "$zapfastDir/.settings.json.XXXXXX")
-          ${jq} --slurpfile __zapfastDeclared ${declared} "''${zapfastSecrets[@]}" \
-            '. * $__zapfastDeclared[0] * ($ARGS.named | del(.__zapfastDeclared) | map_values(rtrimstr("\n")))' \
-            <<< "$zapfastBase" > "$zapfastTmp"
-          chmod 600 "$zapfastTmp"
-          mv "$zapfastTmp" "$zapfastFile"
+          blazefastTmp=$(mktemp "$blazefastDir/.settings.json.XXXXXX")
+          ${jq} --slurpfile __blazefastDeclared ${declared} "''${blazefastSecrets[@]}" \
+            '. * $__blazefastDeclared[0] * ($ARGS.named | del(.__blazefastDeclared) | map_values(rtrimstr("\n")))' \
+            <<< "$blazefastBase" > "$blazefastTmp"
+          chmod 600 "$blazefastTmp"
+          mv "$blazefastTmp" "$blazefastFile"
         fi
-        unset zapfastDir zapfastFile zapfastBase zapfastSecrets zapfastTmp
+        unset blazefastDir blazefastFile blazefastBase blazefastSecrets blazefastTmp
       ''
     );
   };

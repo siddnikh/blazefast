@@ -1,0 +1,16 @@
+cask "blazefast" do
+  version "@VERSION@"
+  sha256 "@MACOS_SHA256@"
+
+  url "https://github.com/siddnikh/blazefast/releases/download/v#{version}/blazefast-v#{version}-macos-universal.dmg"
+  name "BlazeFast"
+  desc "Native WhatsApp client"
+  homepage "https://github.com/siddnikh/blazefast"
+
+  livecheck do
+    url :url
+    strategy :github_latest
+  end
+
+  app "BlazeFast.app"
+end

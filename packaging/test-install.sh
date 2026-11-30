@@ -28,21 +28,21 @@ docker run --rm \
     set -- /packages/*."$FORMAT"
     test "$#" -eq 1
     test -f "$1"
-    mkdir -p /root/.config/zapfast
-    printf "%s\n" "preserve-existing-settings" > /root/.config/zapfast/fixture
+    mkdir -p /root/.config/blazefast
+    printf "%s\n" "preserve-existing-settings" > /root/.config/blazefast/fixture
     if [ "$FORMAT" = deb ]; then
       apt-get update
       DEBIAN_FRONTEND=noninteractive apt-get install -y --no-install-recommends "$1"
-      dpkg-query -W zapfast
+      dpkg-query -W blazefast
     elif [ "$INSTALLER" = zypper ]; then
       # Release packages are not signed with a key zypper knows.
       zypper --non-interactive install --no-recommends --allow-unsigned-rpm "$1"
-      rpm -q zapfast
+      rpm -q blazefast
     else
       dnf install -y --setopt=install_weak_deps=False "$1"
-      rpm -q zapfast
+      rpm -q blazefast
     fi
-    zapfast --version
+    blazefast --version
     /checks/check-runtime-libs
     test -s /usr/share/applications/blazefast.desktop
     test -s /usr/share/icons/hicolor/scalable/apps/blazefast.svg
@@ -51,14 +51,14 @@ docker run --rm \
     test -s /usr/share/blazefast/omarchy/blazefast.json.tpl
     test -x /usr/share/blazefast/omarchy/blazefast-theme
     case "$INSTALLER" in
-      apt) apt-get remove -y zapfast ;;
-      zypper) zypper --non-interactive remove zapfast ;;
-      *) dnf remove -y zapfast ;;
+      apt) apt-get remove -y blazefast ;;
+      zypper) zypper --non-interactive remove blazefast ;;
+      *) dnf remove -y blazefast ;;
     esac
-    test ! -e /usr/bin/zapfast
+    test ! -e /usr/bin/blazefast
     test ! -e /usr/share/applications/blazefast.desktop
     test ! -e /usr/share/icons/hicolor/scalable/apps/blazefast.svg
     test ! -e /usr/share/blazefast/omarchy/blazefast.json.tpl
     test ! -e /usr/share/blazefast/omarchy/blazefast-theme
-    test "$(cat /root/.config/zapfast/fixture)" = preserve-existing-settings
+    test "$(cat /root/.config/blazefast/fixture)" = preserve-existing-settings
   '

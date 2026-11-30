@@ -1,6 +1,6 @@
 [Desktop Entry]
 Type=Application
-Name=ZapFast
+Name=BlazeFast
 GenericName=WhatsApp Client
 Comment=A native WhatsApp client
 Exec=blazefast %U
@@ -14,5 +14,5 @@ SingleMainWindow=true
 Actions=quit;
 
 [Desktop Action quit]
-Name=Quit ZapFast
+Name=Quit BlazeFast
 Exec=blazefast quit

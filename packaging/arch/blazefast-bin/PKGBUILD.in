@@ -1,10 +1,10 @@
-# Maintainer: Carmine Paolino <carmine@paolino.me>
-pkgname=zapfast-bin
+# Maintainer: Siddharth Nikhil <siddharth@feeble.io>
+pkgname=blazefast-bin
 pkgver=@VERSION@
 pkgrel=@PKGREL@
 pkgdesc="Fast native WhatsApp client built with Rust and egui"
 arch=('x86_64' 'aarch64')
-url="https://zapfast.rocks"
+url="https://github.com/siddnikh/blazefast"
 license=('MIT' 'GPL-2.0-only')
 install="${pkgname}.install"
 # Nothing beyond libc is linked directly; winit and glutin dlopen these at
@@ -14,12 +14,12 @@ depends=('alsa-lib' 'libpipewire' 'libglvnd' 'libxkbcommon' 'libxkbcommon-x11' '
 optdepends=('org.freedesktop.secrets: archive encryption key storage'
             'noto-fonts-emoji: colour emoji in messages and reactions'
             'xdg-desktop-portal: the file picker for attachments')
-provides=('zapfast')
-conflicts=('zapfast' 'zapfast-git')
+provides=('blazefast')
+conflicts=('blazefast' 'blazefast-git')
 options=('!debug' '!strip')
-_repo="https://github.com/crmne/zapfast"
-source_x86_64=("${_repo}/releases/download/v${pkgver}/zapfast-v${pkgver}-x86_64-unknown-linux-gnu.tar.gz")
-source_aarch64=("${_repo}/releases/download/v${pkgver}/zapfast-v${pkgver}-aarch64-unknown-linux-gnu.tar.gz")
+_repo="https://github.com/siddnikh/blazefast"
+source_x86_64=("${_repo}/releases/download/v${pkgver}/blazefast-v${pkgver}-x86_64-unknown-linux-gnu.tar.gz")
+source_aarch64=("${_repo}/releases/download/v${pkgver}/blazefast-v${pkgver}-aarch64-unknown-linux-gnu.tar.gz")
 sha256sums_x86_64=('@AMD64_SHA256@')
 sha256sums_aarch64=('@ARM64_SHA256@')
 
@@ -29,9 +29,9 @@ package() {
     x86_64) target="x86_64-unknown-linux-gnu" ;;
     aarch64) target="aarch64-unknown-linux-gnu" ;;
   esac
-  local dir="${srcdir}/zapfast-v${pkgver}-${target}"
+  local dir="${srcdir}/blazefast-v${pkgver}-${target}"
 
-  install -Dm755 "${dir}/zapfast" "${pkgdir}/usr/bin/zapfast"
+  install -Dm755 "${dir}/blazefast" "${pkgdir}/usr/bin/blazefast"
   install -Dm644 "${dir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   install -Dm644 "${dir}/THIRD-PARTY-NOTICES.md" "${pkgdir}/usr/share/licenses/${pkgname}/THIRD-PARTY-NOTICES.md"
   install -Dm644 "${dir}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"

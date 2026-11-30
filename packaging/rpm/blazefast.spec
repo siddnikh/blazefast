@@ -1,14 +1,14 @@
-# ZapFast built from its release source, for Fedora COPR (paolino/zapfast) and
+# BlazeFast built from its release source, for Fedora COPR (siddnikh/blazefast) and
 # openSUSE OBS. Cargo fetches the locked dependencies while building, so the
 # COPR project and the OBS package need network access during builds.
 
-Name:           zapfast
+Name:           blazefast
 Version:        @VERSION@
 Release:        1%{?dist}
 Summary:        Fast native WhatsApp client
 License:        MIT
-URL:            https://zapfast.rocks
-Source0:        https://github.com/crmne/zapfast/archive/refs/tags/v%{version}.tar.gz#/%{name}-%{version}.tar.gz
+URL:            https://github.com/siddnikh/blazefast
+Source0:        https://github.com/siddnikh/blazefast/archive/refs/tags/v%{version}.tar.gz#/%{name}-%{version}.tar.gz
 
 # ring compiles its own C, and LTO objects in its archive leave the link
 # without ring_core_* symbols, as on Arch.
@@ -27,7 +27,7 @@ BuildRequires:  gcc-c++
 BuildRequires:  perl
 BuildRequires:  pkgconfig(alsa)
 BuildRequires:  pkgconfig(libpipewire-0.3)
-# ZapFast opens these libraries while running (OpenGL, the window system and
+# BlazeFast opens these libraries while running (OpenGL, the window system and
 # the keyboard), so rpmbuild cannot see them. They are required by library
 # name, which Fedora and openSUSE share, not by package name, which they do
 # not (libX11 and libX11-6). rpmbuild adds the linked ones (sound, the C++
@@ -48,7 +48,7 @@ Recommends:     google-noto-color-emoji-fonts
 Recommends:     xdg-desktop-portal
 
 %description
-ZapFast is a native WhatsApp client for the desktop, written in Rust with
+BlazeFast is a native WhatsApp client for the desktop, written in Rust with
 egui: no browser engine, about 200 MB of memory when idle. It links as a
 companion device of your phone and keeps your chats in an encrypted local
 archive.
@@ -62,7 +62,7 @@ export RUSTFLAGS="${RUSTFLAGS:-} --remap-path-prefix=%{_builddir}=/"
 cargo build --locked --release
 
 %install
-install -Dm755 target/release/zapfast %{buildroot}%{_bindir}/zapfast
+install -Dm755 target/release/blazefast %{buildroot}%{_bindir}/blazefast
 install -Dm644 packaging/applications/blazefast.desktop %{buildroot}%{_datadir}/applications/blazefast.desktop
 install -Dm644 packaging/icons/blazefast.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/blazefast.svg
 install -Dm644 contrib/omarchy/blazefast.json.tpl %{buildroot}%{_datadir}/blazefast/omarchy/blazefast.json.tpl
@@ -71,11 +71,11 @@ install -Dm755 contrib/omarchy/blazefast-theme %{buildroot}%{_datadir}/blazefast
 %files
 %license LICENSE THIRD-PARTY-NOTICES.md
 %doc README.md
-%{_bindir}/zapfast
+%{_bindir}/blazefast
 %{_datadir}/applications/blazefast.desktop
 %{_datadir}/icons/hicolor/scalable/apps/blazefast.svg
-%{_datadir}/zapfast/
+%{_datadir}/blazefast/
 
 %changelog
-* @DATE@ Carmine Paolino <carmine@paolino.me> - @VERSION@-1
-- ZapFast @VERSION@: https://github.com/crmne/zapfast/releases/tag/v@VERSION@
+* @DATE@ Siddharth Nikhil <siddharth@feeble.io> - @VERSION@-1
+- BlazeFast @VERSION@: https://github.com/siddnikh/blazefast/releases/tag/v@VERSION@
