@@ -19461,7 +19461,7 @@ mod tests {
         let ctx = egui::Context::default();
         app.update = Some(crate::updates::Release {
             version: "99.0.0".into(),
-            url: "https://github.com/crmne/zapfast/releases/latest".into(),
+            url: "https://github.com/siddnikh/blazefast/releases/latest".into(),
             published_at: None,
         });
         app.update_support = Some(Ok(Installation {
