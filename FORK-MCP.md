@@ -12,46 +12,72 @@ if you accept that risk.
 
 ## Turning it on
 
-1. Open Settings, then **AI agents**, and turn on **MCP server**. It listens
-   on `127.0.0.1` only, on port 8765 unless you change **Port**.
-2. On macOS, approvals happen in the menu-bar item. Turning the server on
-   makes the item even when **Show in the menu bar** is off.
-3. Click **Copy setup command**. It copies a `claude mcp add` command that
-   holds the bearer token, so paste it only where you mean to.
+Everything about agents lives on one page: click the spark button (**AI
+agents**) at the foot of the navigation rail, above Starred. Settings has
+only an **Open** button that leads there. The button carries a dot until the
+page has been opened once, and again while a reply or read request waits for
+you.
+
+From top to bottom the page has:
+
+1. **The switch** and a status line: Off, Ready on this Mac (with the port),
+   Paused while BlazeFast is locked, or Couldn't start (with the reason). The
+   server listens on `127.0.0.1` only, on port 8765 unless you change it under
+   **Advanced**.
+2. **Connect your agent**, in three steps. The second shows the exact
+   `claude mcp add` command for an agent on this Mac or on another device of
+   your tailnet, with the token masked as `••••`; **Show** reveals it while the
+   server runs, and **Copy** copies the full command, token included, so paste
+   it only where you mean to. The third offers prompts to try.
+3. **Waiting for you**: every reply and read request waiting, each reply in
+   full, with the same answers the menu-bar item gives. Hidden when nothing
+   waits.
+4. **Chat permissions**: the chats agents may read on the account on screen,
+   each with **Can read** and **Replies go out without asking**. **Allow a
+   chat…** grants a chat yourself, and **Revoke all** takes every one back
+   after asking. Locked chats never appear.
+5. **Advanced**: the server's port and **New token**.
+
+On macOS, approvals also happen in the menu-bar item. Turning the server on
+makes the item even when **Show in the menu bar** is off. Elsewhere, answer on
+the page.
 
 The token is 32 random bytes in hex, created the first time the server starts
-and kept in the macOS Keychain (service `rocks.zapfast.ZapFast`, account
-`mcp-token`). To replace it, delete that Keychain item and turn the server off
-and on again. Requests without the token, or with a wrong one, are refused
-with 401. The token is never written to the log.
+and kept in the OS keyring (on macOS the Keychain, service
+`rocks.zapfast.ZapFast`, account `mcp-token`). **New token** under
+**Advanced** replaces it after asking and restarts the server, so the old
+token stops working at once and every agent must be added again. Requests
+without the token, or with a wrong one, are refused with 401. The token is
+never written to the log.
 
 ## Reaching it from other machines with Tailscale
 
 The server never listens beyond `127.0.0.1`. To reach it from other machines
-on your tailnet, publish it with `tailscale serve`:
+on your tailnet, choose **Another device on my tailnet** in step 2, enter your
+machine's tailnet name, such as `mini.example.ts.net`, and the HTTPS port for
+`tailscale serve` (10443 unless you change it). The page then shows the
+command that publishes the server, with its own **Copy** button:
 
 ```sh
-tailscale serve --bg --https=8443 http://127.0.0.1:8765
+tailscale serve --bg --https=10443 http://127.0.0.1:8765
 ```
 
-Then enter your machine's tailnet name, such as `mini.example.ts.net`, under
-**Tailnet name** in the same settings section. The server refuses requests
-whose `Host` header names anything other than `localhost`, `127.0.0.1`, `::1`
-and that one name, which protects it from DNS rebinding. It also refuses every
-request that carries an `Origin` header, whatever it names, `localhost`
-included: web browsers send one with every cross-site request, while agents
-such as Claude Code's HTTP transport send none and are let in.
-
-With a tailnet name set, **Copy setup command** gives the tailnet address. By
-hand, the command is:
+and the agent's command with the address `https://<tailnet name>:<port>/mcp`:
 
 ```sh
-claude mcp add --transport http zapfast https://mini.example.ts.net:8443/mcp \
+claude mcp add --transport http blazefast https://mini.example.ts.net:10443/mcp \
   --header "Authorization: Bearer <token>"
 ```
 
-When `tailscale serve` uses a port other than 443, add it to the address as
-above; the copied command leaves it out.
+The server refuses requests whose `Host` header names anything other than
+`localhost`, `127.0.0.1`, `::1` and that one name, on any port, which protects
+it from DNS rebinding. It also refuses every request that carries an `Origin`
+header, whatever it names, `localhost` included: web browsers send one with
+every cross-site request, while agents such as Claude Code's HTTP transport
+send none and are let in.
+
+The menu-bar item's **Copy setup command** gives the tailnet address once a
+tailnet name is set, and the local one otherwise.
 
 ## What agents can do
 
@@ -101,7 +127,7 @@ Reading never marks anything read and never sends read receipts.
 ## Approving
 
 Agents can never approve anything themselves. Every approval is made by you,
-in the menu-bar item or in the window:
+in the menu-bar item or on the AI agents page:
 
 - **Read requests.** The menu shows "An agent asks to read" and the chat's
   name as your archive has it. The agent's stated reason is never shown.
