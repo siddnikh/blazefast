@@ -36,9 +36,9 @@ check_prefix() {
   local prefix="$1"
   mkdir -p "$prefix"
   bash "$script_dir/install-user.sh" "$fake" "$prefix" >/dev/null
-  local entry="$prefix/share/applications/zapfast.desktop"
+  local entry="$prefix/share/applications/blazefast.desktop"
   test -s "$entry"
-  test -s "$prefix/share/icons/hicolor/scalable/apps/zapfast.svg"
+  test -s "$prefix/share/icons/hicolor/scalable/apps/blazefast.svg"
 
   # `%U` stays after the quoted path: it is what passes a `whatsapp://` link
   # to the binary, which the MimeType line claims this entry handles.
@@ -81,7 +81,7 @@ test ! -e "$work/elsewhere" || { echo "wrote into XDG_DATA_HOME despite a prefix
 
 # A relative prefix becomes absolute, since a launcher cannot resolve it.
 (cd "$work" && bash "$script_dir/install-user.sh" "$fake" relative >/dev/null)
-grep -qxF "Exec=\"$work/relative/bin/zapfast\" %U" "$work/relative/share/applications/zapfast.desktop" || {
+grep -qxF "Exec=\"$work/relative/bin/zapfast\" %U" "$work/relative/share/applications/blazefast.desktop" || {
   echo "a relative prefix left a relative Exec" >&2
   exit 1
 }

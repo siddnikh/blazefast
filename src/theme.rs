@@ -1082,7 +1082,7 @@ pub fn circle_button(
 }
 
 /// Draws the app's mark as it ships: the lit disc and the ink bubble of
-/// `packaging/icons/zapfast.svg`, rendered once per pixel size.
+/// `packaging/icons/blazefast.svg`, rendered once per pixel size.
 pub fn mark(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
     let ctx = ui.ctx();
     let pixels = (diameter * ctx.pixels_per_point()).round().max(1.0) as usize;
@@ -1110,7 +1110,7 @@ pub fn mark(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
 /// faint watermark.
 pub fn logo(ui: &egui::Ui, center: egui::Pos2, diameter: f32, disc: Color32, glyph: Color32) {
     ui.painter().circle_filled(center, diameter / 2.0, disc);
-    // Match `packaging/icons/zapfast-small.svg`: the bubble sits a little
+    // Match `packaging/icons/blazefast-small.svg`: the bubble sits a little
     // right of and above the centre, where its tail balances it.
     let icon_size = diameter * 0.674;
     let icon_rect = egui::Rect::from_center_size(

@@ -42,12 +42,12 @@ nfpm:
     dst: "/usr/share/doc/zapfast/README.md"
     file_info:
       mode: 420
-  - src: "@PAYLOAD@/zapfast-v@VERSION@-@TARGET@/packaging/applications/zapfast.desktop"
-    dst: "/usr/share/applications/zapfast.desktop"
+  - src: "@PAYLOAD@/zapfast-v@VERSION@-@TARGET@/packaging/applications/blazefast.desktop"
+    dst: "/usr/share/applications/blazefast.desktop"
     file_info:
       mode: 420
-  - src: "@PAYLOAD@/zapfast-v@VERSION@-@TARGET@/packaging/icons/zapfast.svg"
-    dst: "/usr/share/icons/hicolor/scalable/apps/zapfast.svg"
+  - src: "@PAYLOAD@/zapfast-v@VERSION@-@TARGET@/packaging/icons/blazefast.svg"
+    dst: "/usr/share/icons/hicolor/scalable/apps/blazefast.svg"
     file_info:
       mode: 420
   - src: contrib/omarchy/zapfast.json.tpl

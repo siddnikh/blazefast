@@ -44,10 +44,10 @@ docker run --rm \
     fi
     zapfast --version
     /checks/check-runtime-libs
-    test -s /usr/share/applications/zapfast.desktop
-    test -s /usr/share/icons/hicolor/scalable/apps/zapfast.svg
-    grep -qx "Icon=zapfast" /usr/share/applications/zapfast.desktop
-    grep -qx "StartupWMClass=zapfast" /usr/share/applications/zapfast.desktop
+    test -s /usr/share/applications/blazefast.desktop
+    test -s /usr/share/icons/hicolor/scalable/apps/blazefast.svg
+    grep -qx "Icon=blazefast" /usr/share/applications/blazefast.desktop
+    grep -qx "StartupWMClass=blazefast" /usr/share/applications/blazefast.desktop
     test -s /usr/share/zapfast/omarchy/zapfast.json.tpl
     test -x /usr/share/zapfast/omarchy/zapfast-theme
     case "$INSTALLER" in
@@ -56,8 +56,8 @@ docker run --rm \
       *) dnf remove -y zapfast ;;
     esac
     test ! -e /usr/bin/zapfast
-    test ! -e /usr/share/applications/zapfast.desktop
-    test ! -e /usr/share/icons/hicolor/scalable/apps/zapfast.svg
+    test ! -e /usr/share/applications/blazefast.desktop
+    test ! -e /usr/share/icons/hicolor/scalable/apps/blazefast.svg
     test ! -e /usr/share/zapfast/omarchy/zapfast.json.tpl
     test ! -e /usr/share/zapfast/omarchy/zapfast-theme
     test "$(cat /root/.config/zapfast/fixture)" = preserve-existing-settings

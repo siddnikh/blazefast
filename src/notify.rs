@@ -433,7 +433,7 @@ fn notification_app_id() -> &'static str {
     if cfg!(target_os = "macos") {
         MACOS_BUNDLE_ID
     } else {
-        "me.paolino.zapfast"
+        "io.github.siddnikh.blazefast"
     }
 }
 
@@ -460,8 +460,8 @@ fn deliver(
     let client = match CLIENT.get_or_init(|| {
         Client::new(
             App::new(notification_app_id(), "ZapFast")
-                .desktop_entry("zapfast")
-                .icon("zapfast")
+                .desktop_entry("blazefast")
+                .icon("blazefast")
                 // ZapFast's green, the theme's accent, behind the logo on
                 // Windows toasts, so Windows 11's dark theme leaves it as drawn.
                 .logo(
@@ -603,7 +603,7 @@ mod tests {
             .collect();
         assert_eq!(shortcuts.len(), 2);
         for shortcut in shortcuts {
-            assert!(shortcut.contains("AppUserModelID: \"me.paolino.zapfast\""));
+            assert!(shortcut.contains("AppUserModelID: \"io.github.siddnikh.blazefast\""));
         }
     }
 

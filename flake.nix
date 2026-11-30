@@ -186,10 +186,10 @@
 
             postInstall =
               pkgs.lib.optionalString isLinux ''
-                install -Dm644 packaging/applications/zapfast.desktop \
-                  $out/share/applications/zapfast.desktop
-                install -Dm644 packaging/icons/zapfast.svg \
-                  $out/share/icons/hicolor/scalable/apps/zapfast.svg
+                install -Dm644 packaging/applications/blazefast.desktop \
+                  $out/share/applications/blazefast.desktop
+                install -Dm644 packaging/icons/blazefast.svg \
+                  $out/share/icons/hicolor/scalable/apps/blazefast.svg
                 install -Dm644 contrib/omarchy/zapfast.json.tpl \
                   $out/share/zapfast/omarchy/zapfast.json.tpl
                 install -Dm755 contrib/omarchy/zapfast-theme \

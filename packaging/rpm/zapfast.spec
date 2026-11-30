@@ -63,8 +63,8 @@ cargo build --locked --release
 
 %install
 install -Dm755 target/release/zapfast %{buildroot}%{_bindir}/zapfast
-install -Dm644 packaging/applications/zapfast.desktop %{buildroot}%{_datadir}/applications/zapfast.desktop
-install -Dm644 packaging/icons/zapfast.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/zapfast.svg
+install -Dm644 packaging/applications/blazefast.desktop %{buildroot}%{_datadir}/applications/blazefast.desktop
+install -Dm644 packaging/icons/blazefast.svg %{buildroot}%{_datadir}/icons/hicolor/scalable/apps/blazefast.svg
 install -Dm644 contrib/omarchy/zapfast.json.tpl %{buildroot}%{_datadir}/zapfast/omarchy/zapfast.json.tpl
 install -Dm755 contrib/omarchy/zapfast-theme %{buildroot}%{_datadir}/zapfast/omarchy/zapfast-theme
 
@@ -72,8 +72,8 @@ install -Dm755 contrib/omarchy/zapfast-theme %{buildroot}%{_datadir}/zapfast/oma
 %license LICENSE THIRD-PARTY-NOTICES.md
 %doc README.md
 %{_bindir}/zapfast
-%{_datadir}/applications/zapfast.desktop
-%{_datadir}/icons/hicolor/scalable/apps/zapfast.svg
+%{_datadir}/applications/blazefast.desktop
+%{_datadir}/icons/hicolor/scalable/apps/blazefast.svg
 %{_datadir}/zapfast/
 
 %changelog

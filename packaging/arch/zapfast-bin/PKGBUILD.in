@@ -35,10 +35,10 @@ package() {
   install -Dm644 "${dir}/LICENSE" "${pkgdir}/usr/share/licenses/${pkgname}/LICENSE"
   install -Dm644 "${dir}/THIRD-PARTY-NOTICES.md" "${pkgdir}/usr/share/licenses/${pkgname}/THIRD-PARTY-NOTICES.md"
   install -Dm644 "${dir}/README.md" "${pkgdir}/usr/share/doc/${pkgname}/README.md"
-  install -Dm644 "${dir}/packaging/applications/zapfast.desktop" \
-    "${pkgdir}/usr/share/applications/zapfast.desktop"
-  install -Dm644 "${dir}/packaging/icons/zapfast.svg" \
-    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/zapfast.svg"
+  install -Dm644 "${dir}/packaging/applications/blazefast.desktop" \
+    "${pkgdir}/usr/share/applications/blazefast.desktop"
+  install -Dm644 "${dir}/packaging/icons/blazefast.svg" \
+    "${pkgdir}/usr/share/icons/hicolor/scalable/apps/blazefast.svg"
   # Releases predating theme integration remain valid packaging inputs.
   if [[ -f "${dir}/contrib/omarchy/zapfast.json.tpl" ]]; then
     install -Dm644 "${dir}/contrib/omarchy/zapfast.json.tpl" \

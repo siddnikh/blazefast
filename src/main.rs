@@ -335,7 +335,7 @@ fn run() -> eframe::Result<()> {
     // anything opens or lists a device.
     let _ = fastframe_audio::set_app_info(fastframe_audio::AppInfo {
         name: "ZapFast".into(),
-        icon: Some("zapfast".into()),
+        icon: Some("blazefast".into()),
     });
     let settings = settings::Settings::load(&dirs.settings_file());
     zapfast::util::prepare_phone_formats();
@@ -619,9 +619,9 @@ fn native_options(
     let viewport = egui::ViewportBuilder::default()
         .with_title(if demo { "ZapFast Demo" } else { "ZapFast" })
         .with_app_id(if demo {
-            "zapfast-demo".to_owned()
+            "blazefast-demo".to_owned()
         } else {
-            fastframe_desktop::desktop_entry("zapfast")
+            fastframe_desktop::desktop_entry("blazefast")
         });
     // The remembered size and position, from the settings, over the default
     // size. Demo runs keep their fixed screenshot size.

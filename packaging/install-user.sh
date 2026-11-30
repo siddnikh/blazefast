@@ -43,7 +43,7 @@ fi
 
 installed="$bin_dir/zapfast"
 install -Dm755 "$binary" "$installed"
-install -Dm644 "$here/icons/zapfast.svg" "$icons_dir/zapfast.svg"
+install -Dm644 "$here/icons/blazefast.svg" "$icons_dir/blazefast.svg"
 mkdir -p "$apps_dir"
 # The lines that change: `Exec=zapfast`, and the actions' `Exec=zapfast <verb>`,
 # name the path just installed, so the entry works whether or not ~/.local/bin
@@ -81,18 +81,18 @@ EXEC_PATH="$installed" awk '
     next
   }
   { print }
-' "$here/applications/zapfast.desktop" > "$apps_dir/zapfast.desktop"
+' "$here/applications/blazefast.desktop" > "$apps_dir/blazefast.desktop"
 
 # desktop-file-validate rejects the `\\` that a literal backslash in a quoted
 # Exec must use, so a prefix containing one is installed without that check
 # rather than failing the install on a valid entry.
 if command -v desktop-file-validate >/dev/null 2>&1 && [[ "$installed" != *\\* ]]; then
-  desktop-file-validate "$apps_dir/zapfast.desktop"
+  desktop-file-validate "$apps_dir/blazefast.desktop"
 fi
 if command -v update-desktop-database >/dev/null 2>&1; then
   update-desktop-database "$apps_dir" 2>/dev/null || true
 fi
 
 echo "Installed $installed"
-echo "Installed $apps_dir/zapfast.desktop (Exec=\"$installed\")"
+echo "Installed $apps_dir/blazefast.desktop (Exec=\"$installed\")"
 echo "ZapFast now opens from the application launcher."
