@@ -190,10 +190,10 @@
                   $out/share/applications/blazefast.desktop
                 install -Dm644 packaging/icons/blazefast.svg \
                   $out/share/icons/hicolor/scalable/apps/blazefast.svg
-                install -Dm644 contrib/omarchy/zapfast.json.tpl \
-                  $out/share/zapfast/omarchy/zapfast.json.tpl
-                install -Dm755 contrib/omarchy/zapfast-theme \
-                  $out/share/zapfast/omarchy/zapfast-theme
+                install -Dm644 contrib/omarchy/blazefast.json.tpl \
+                  $out/share/blazefast/omarchy/blazefast.json.tpl
+                install -Dm755 contrib/omarchy/blazefast-theme \
+                  $out/share/blazefast/omarchy/blazefast-theme
               ''
               # Mirrors packaging/macos/bundle.sh: ZapFast.app around the built
               # binary, with the version stripped of any prerelease suffix.

@@ -50,12 +50,12 @@ nfpm:
     dst: "/usr/share/icons/hicolor/scalable/apps/blazefast.svg"
     file_info:
       mode: 420
-  - src: contrib/omarchy/zapfast.json.tpl
-    dst: /usr/share/zapfast/omarchy/zapfast.json.tpl
+  - src: contrib/omarchy/blazefast.json.tpl
+    dst: /usr/share/blazefast/omarchy/blazefast.json.tpl
     file_info:
       mode: 420
-  - src: contrib/omarchy/zapfast-theme
-    dst: /usr/share/zapfast/omarchy/zapfast-theme
+  - src: contrib/omarchy/blazefast-theme
+    dst: /usr/share/blazefast/omarchy/blazefast-theme
     file_info:
       mode: 493
   # native-packages adds the C library (libc6, glibc) at the version the

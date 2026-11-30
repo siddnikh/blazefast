@@ -48,8 +48,8 @@ docker run --rm \
     test -s /usr/share/icons/hicolor/scalable/apps/blazefast.svg
     grep -qx "Icon=blazefast" /usr/share/applications/blazefast.desktop
     grep -qx "StartupWMClass=blazefast" /usr/share/applications/blazefast.desktop
-    test -s /usr/share/zapfast/omarchy/zapfast.json.tpl
-    test -x /usr/share/zapfast/omarchy/zapfast-theme
+    test -s /usr/share/blazefast/omarchy/blazefast.json.tpl
+    test -x /usr/share/blazefast/omarchy/blazefast-theme
     case "$INSTALLER" in
       apt) apt-get remove -y zapfast ;;
       zypper) zypper --non-interactive remove zapfast ;;
@@ -58,7 +58,7 @@ docker run --rm \
     test ! -e /usr/bin/zapfast
     test ! -e /usr/share/applications/blazefast.desktop
     test ! -e /usr/share/icons/hicolor/scalable/apps/blazefast.svg
-    test ! -e /usr/share/zapfast/omarchy/zapfast.json.tpl
-    test ! -e /usr/share/zapfast/omarchy/zapfast-theme
+    test ! -e /usr/share/blazefast/omarchy/blazefast.json.tpl
+    test ! -e /usr/share/blazefast/omarchy/blazefast-theme
     test "$(cat /root/.config/zapfast/fixture)" = preserve-existing-settings
   '

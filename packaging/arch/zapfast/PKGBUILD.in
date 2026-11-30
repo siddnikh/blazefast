@@ -74,11 +74,11 @@ package() {
   install -Dm644 "packaging/icons/blazefast.svg" \
     "${pkgdir}/usr/share/icons/hicolor/scalable/apps/blazefast.svg"
   # Releases predating theme integration remain valid packaging inputs.
-  if [[ -f "contrib/omarchy/zapfast.json.tpl" ]]; then
-    install -Dm644 "contrib/omarchy/zapfast.json.tpl" \
-      "${pkgdir}/usr/share/zapfast/omarchy/zapfast.json.tpl"
-    install -Dm755 "contrib/omarchy/zapfast-theme" \
-      "${pkgdir}/usr/share/zapfast/omarchy/zapfast-theme"
+  if [[ -f "contrib/omarchy/blazefast.json.tpl" ]]; then
+    install -Dm644 "contrib/omarchy/blazefast.json.tpl" \
+      "${pkgdir}/usr/share/blazefast/omarchy/blazefast.json.tpl"
+    install -Dm755 "contrib/omarchy/blazefast-theme" \
+      "${pkgdir}/usr/share/blazefast/omarchy/blazefast-theme"
   fi
 
 }
