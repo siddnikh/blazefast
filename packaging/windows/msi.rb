@@ -1,9 +1,9 @@
-# Builds ZapFast's Windows Installer package: native-packages' recipe for
+# Builds BlazeFast's Windows Installer package: native-packages' recipe for
 # the windows-amd64 and windows-arm64 targets.
 #
 #   ruby packaging/windows/msi.rb PAYLOAD PACKAGE VERSION [ARCH]
 #
-# PAYLOAD holds zapfast.exe, README.md, LICENSE, THIRD-PARTY-NOTICES.md and
+# PAYLOAD holds blazefast.exe, README.md, LICENSE, THIRD-PARTY-NOTICES.md and
 # blazefast-installer.txt. ARCH is x64 or arm64; without it, it comes from
 # NATIVE_PACKAGES_TARGET. Needs WiX 5 and its Util extension:
 #

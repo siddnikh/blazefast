@@ -4,7 +4,7 @@
 ;
 ; Windows installer built from a release binary with Inno Setup 6.3 or newer:
 ;
-;   iscc /DVersion=0.1.0 /DArch=x86_64 /DBinary=...\zapfast.exe ^
+;   iscc /DVersion=0.1.0 /DArch=x86_64 /DBinary=...\blazefast.exe ^
 ;        /DOutputDir=dist packaging\windows\blazefast.iss
 ;
 ; Arch matches the Rust target: x86_64 or aarch64. Installation uses the
@@ -32,20 +32,20 @@
   #define InnoArch "x64compatible"
 #endif
 
-#define AppName "ZapFast"
-#define AppExeName "zapfast.exe"
+#define AppName "BlazeFast"
+#define AppExeName "blazefast.exe"
 
 [Setup]
 ; Never change: this is how Windows tells an update from a new program.
-AppId={{F2512314-384A-4002-9933-AB840FD01639}
+AppId={{C14B779F-4B29-4452-AD24-F8130D6F3D2D}
 AppName={#AppName}
 AppVersion={#Version}
 AppVerName={#AppName} {#Version}
-AppPublisher=Carmine Paolino
-AppCopyright=© 2026 Carmine Paolino
-AppPublisherURL=https://zapfast.rocks
-AppSupportURL=https://github.com/crmne/zapfast/issues
-AppUpdatesURL=https://github.com/crmne/zapfast/releases
+AppPublisher=Siddharth Nikhil
+AppCopyright=© 2026 Carmine Paolino and Siddharth Nikhil
+AppPublisherURL=https://github.com/siddnikh/blazefast
+AppSupportURL=https://github.com/siddnikh/blazefast/issues
+AppUpdatesURL=https://github.com/siddnikh/blazefast/releases
 DefaultDirName={localappdata}\Programs\{#AppName}
 DefaultGroupName={#AppName}
 DisableProgramGroupPage=yes
@@ -55,7 +55,7 @@ ArchitecturesInstallIn64BitMode={#InnoArch}
 MinVersion=10.0
 LicenseFile=..\..\LICENSE
 OutputDir={#OutputDir}
-OutputBaseFilename=zapfast-v{#Version}-{#Arch}-pc-windows-msvc-setup
+OutputBaseFilename=blazefast-v{#Version}-{#Arch}-pc-windows-msvc-setup
 SetupIconFile=blazefast.ico
 Compression=lzma2/max
 SolidCompression=yes
