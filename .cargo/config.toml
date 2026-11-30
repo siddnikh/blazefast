@@ -1,0 +1,5 @@
+# libwebp-sys2 links a system libwebp when it finds one, which on macOS means
+# Homebrew's: the linker does not search its folder, and a bundle linked that
+# way would need Homebrew at run time. Build the bundled copy instead.
+[env]
+LIBWEBP_SYS_STATIC = "1"
