@@ -38,9 +38,37 @@ From top to bottom the page has:
    after asking. Locked chats never appear.
 5. **Advanced**: the server's port and **New token**.
 
-On macOS, approvals also happen in the menu-bar item. Turning the server on
+On macOS, approvals also happen from the menu-bar item. Turning the server on
 makes the item even when **Show in the menu bar** is off. Elsewhere, answer on
 the page.
+
+## The menu-bar panel
+
+On macOS a left click on the menu-bar item opens a panel under it; a right
+click (or a Control-click) opens the plain menu, with **Show or hide
+BlazeFast** and **Quit**. The panel shows, top to bottom:
+
+- BlazeFast's icon and name, and the server's state: **Off**, **Ready**,
+  **Paused while locked** or **Couldn't start**.
+- Unread messages and how many chats they are in, counted as the Dock badge
+  counts them (muted accounts, and archived, locked and muted chats, are left
+  out), across every account when there are several.
+- **Agents can read**: the chats agents may read on the account on screen, as
+  pictures and first names. Past four, the last place shows **+N**, and
+  **See more** lists them all. With none yet, **Set up agents** opens the AI
+  agents page.
+- Everything waiting, oldest first: a read request shows the chat with
+  **Allow** and **Deny**; a draft reply shows the chat and the whole draft as
+  it would go out, in an outgoing bubble that scrolls when long, with
+  **Send**, **Always allow** and **Discard**.
+- **Open BlazeFast**, **AI agents** and **Quit**.
+
+It closes on Escape, a click elsewhere, or another click on the item. It
+opens over the window while BlazeFast has one, and as a small window of its
+own while BlazeFast runs only in the menu bar; closing it then leaves
+BlazeFast in the background. While the app lock is on, the panel shows only
+the server's state, **Open BlazeFast** and **Quit**: no chat, count or
+draft.
 
 The token is 32 random bytes in hex, created the first time the server starts
 and kept in the OS keyring (on macOS the Keychain, service
@@ -127,7 +155,14 @@ Reading never marks anything read and never sends read receipts.
 ## Approving
 
 Agents can never approve anything themselves. Every approval is made by you,
-in the menu-bar item or on the AI agents page:
+in the menu-bar panel, the menu-bar menu or on the AI agents page. The panel
+answers through the same steps as the page, so the checks below apply to it
+whole. Its answers stay greyed out for two seconds after a card appears, and
+again whenever a card moves (one answered above it, say), so a click aimed at
+one card never answers the one that slid under the pointer. A draft that no
+approval could send offers only **Review…**.
+
+The right-click menu works as before:
 
 - **Read requests.** The menu shows "An agent asks to read" and the chat's
   name as your archive has it. The agent's stated reason is never shown.
