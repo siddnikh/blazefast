@@ -6,10 +6,12 @@
 //! chat's replies go out without asking. Those choices are made only in the
 //! window or the menu-bar item; nothing an agent sends can make them.
 
+pub mod attachment;
 pub mod handles;
 pub mod hub;
 pub mod media;
 pub mod pending;
+pub mod render;
 pub mod server;
 pub mod text;
 pub mod token;

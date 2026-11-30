@@ -30,6 +30,7 @@ use tokio_util::sync::CancellationToken;
 use tower_service::Service as _;
 use zeroize::Zeroizing;
 
+use super::attachment::WARNING;
 use super::hub::Shared;
 use super::tools;
 
@@ -137,6 +138,21 @@ pub fn tools() -> Vec<Tool> {
             true,
         ),
         tool(
+            "get_attachment",
+            format!(
+                "One attachment of a message in a chat the owner allowed, by the ref its message lists under attachments (message_id, and index for a card's picture). Photos and stickers come back as a picture scaled to at most 1568 pixels on the long side, videos and GIFs as a frame from their start, PDFs and other documents up to 10 MB as an embedded file, plain text documents as text (up to 100,000 characters), and voice notes and audio up to 16 MB as audio. A missing file is downloaded first (at most 64 MB, 10 a minute and 200 a day); if that takes long, the answer says it is still downloading and a later call returns it. Never download attachments in bulk: fetch only what the task needs. {WARNING}"
+            ),
+            schema(
+                json!({
+                    "chat": chat,
+                    "message_id": { "type": "string", "description": "The message's id, from attachments[].ref." },
+                    "index": { "type": "integer", "minimum": 0, "description": "A carousel card's index, from attachments[].ref, when it has one." },
+                }),
+                &["chat", "message_id"],
+            ),
+            true,
+        ),
+        tool(
             "get_chat_info",
             format!(
                 "A chat the owner allowed: its group description and members with their names and person handles (p_...). Phone numbers are never given. {UNTRUSTED}"
@@ -219,7 +235,11 @@ impl ServerHandler for Handler {
             Err(error) => Err(format!("Invalid arguments: {error}")),
         };
         Ok(match answer {
-            Ok(value) => CallToolResult::success(vec![ContentBlock::text(value.to_string())]),
+            Ok(reply) => {
+                let mut content = vec![ContentBlock::text(reply.value.to_string())];
+                content.extend(reply.content);
+                CallToolResult::success(content)
+            }
             Err(message) => CallToolResult::error(vec![ContentBlock::text(message)]),
         }
         .into())

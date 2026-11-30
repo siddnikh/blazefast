@@ -22,6 +22,15 @@ use crate::model::{AccountId, ChatId};
 pub const CALLS_PER_MINUTE: usize = 120;
 /// Replies sent or queued, and read requests, per minute.
 pub const SENDS_PER_MINUTE: usize = 10;
+/// Attachments agents may have downloaded, per minute and per day.
+pub const DOWNLOADS_PER_MINUTE: usize = 10;
+pub const DOWNLOADS_PER_DAY: usize = 200;
+/// How long `get_attachment` waits for a download before saying it is still
+/// under way.
+pub const DOWNLOAD_WAIT: Duration = Duration::from_secs(45);
+
+const MINUTE: Duration = Duration::from_secs(60);
+const DAY: Duration = Duration::from_secs(24 * 60 * 60);
 
 /// That a message arrived; no content. Waiting agents look in the archive.
 #[derive(Clone, Debug)]
@@ -98,16 +107,21 @@ impl AccountEntry {
 pub struct Limits {
     calls: VecDeque<Instant>,
     sends: VecDeque<Instant>,
+    downloads: VecDeque<Instant>,
 }
 
 impl Limits {
-    fn take(window: &mut VecDeque<Instant>, cap: usize, now: Instant) -> bool {
+    fn trim(window: &mut VecDeque<Instant>, span: Duration, now: Instant) {
         while window
             .front()
-            .is_some_and(|at| now.duration_since(*at) >= Duration::from_secs(60))
+            .is_some_and(|at| now.duration_since(*at) >= span)
         {
             window.pop_front();
         }
+    }
+
+    fn take(window: &mut VecDeque<Instant>, cap: usize, now: Instant) -> bool {
+        Self::trim(window, MINUTE, now);
         if window.len() >= cap {
             return false;
         }
@@ -122,7 +136,30 @@ impl Limits {
     pub fn send(&mut self, now: Instant) -> bool {
         Self::take(&mut self.sends, SENDS_PER_MINUTE, now)
     }
+
+    /// Takes one download, or says which limit is reached. The window keeps
+    /// a day of them, the minute's being the newest.
+    pub fn download(&mut self, now: Instant) -> Result<(), &'static str> {
+        Self::trim(&mut self.downloads, DAY, now);
+        if self.downloads.len() >= DOWNLOADS_PER_DAY {
+            return Err("Agents have downloaded as many attachments as they may today.");
+        }
+        let minute = self
+            .downloads
+            .iter()
+            .rev()
+            .take_while(|at| now.duration_since(**at) < MINUTE)
+            .count();
+        if minute >= DOWNLOADS_PER_MINUTE {
+            return Err("Too many attachment downloads. Wait a minute.");
+        }
+        self.downloads.push_back(now);
+        Ok(())
+    }
 }
+
+/// An attachment of an account: its chat, its message and a card's index.
+pub type Fetch = (AccountId, ChatId, String, Option<usize>);
 
 #[derive(Default)]
 pub struct State {
@@ -131,6 +168,12 @@ pub struct State {
     pub app_locked: bool,
     pub pending: Store,
     pub limits: Limits,
+    /// Attachments being downloaded for agents, counted once however often
+    /// an agent asks while they arrive.
+    pub fetching: std::collections::HashSet<Fetch>,
+    /// How long `get_attachment` waits for a download; [`DOWNLOAD_WAIT`]
+    /// unless a test shortens it.
+    pub download_wait: Option<Duration>,
     /// Bumped whenever something waiting for the owner changes.
     pub generation: u64,
 }
@@ -310,6 +353,33 @@ mod tests {
         assert_eq!(entry.access(&chat), AgentAccess::default());
         entry.heard(vec![(chat.clone(), READ)]);
         assert_eq!(entry.access(&chat), READ);
+    }
+
+    #[test]
+    fn downloads_are_limited_per_minute_and_per_day() {
+        let mut limits = Limits::default();
+        let start = Instant::now();
+        for _ in 0..DOWNLOADS_PER_MINUTE {
+            assert!(limits.download(start).is_ok());
+        }
+        let refused = limits.download(start + Duration::from_secs(59));
+        assert!(refused.unwrap_err().contains("minute"));
+        let mut at = start;
+        while limits.downloads.len() < DOWNLOADS_PER_DAY {
+            at += Duration::from_secs(60);
+            for _ in 0..DOWNLOADS_PER_MINUTE {
+                if limits.download(at).is_err() {
+                    break;
+                }
+            }
+        }
+        let refused = limits.download(at + Duration::from_secs(60));
+        assert!(refused.unwrap_err().contains("today"));
+        assert!(
+            limits
+                .download(start + DAY + Duration::from_secs(1))
+                .is_ok()
+        );
     }
 
     #[test]

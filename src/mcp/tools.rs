@@ -21,6 +21,23 @@ use crate::model::{AccountId, Chat, ChatKind, Content, Message};
 
 pub type Answer = Result<Value, String>;
 
+/// A tool's answer: the JSON every tool gives, and the pictures, audio or
+/// documents `get_attachment` adds after it.
+#[derive(Debug)]
+pub struct Reply {
+    pub value: Value,
+    pub content: Vec<rmcp::model::ContentBlock>,
+}
+
+impl From<Value> for Reply {
+    fn from(value: Value) -> Self {
+        Self {
+            value,
+            content: Vec::new(),
+        }
+    }
+}
+
 /// How long an automatic send may take to be handed to WhatsApp.
 const SEND_WAIT: Duration = Duration::from_secs(30);
 /// What `wait_for_messages` counts as news: sent within this long. Rows
@@ -47,11 +64,14 @@ pub struct Args {
     pub id: Option<String>,
     pub cursor: Option<String>,
     pub timeout: Option<u64>,
+    pub message_id: Option<String>,
+    pub index: Option<usize>,
 }
 
-const LOCKED: &str = "BlazeFast is locked. The owner has to unlock it before agents can use it.";
+pub(super) const LOCKED: &str =
+    "BlazeFast is locked. The owner has to unlock it before agents can use it.";
 
-pub async fn call(shared: Arc<Shared>, name: &str, args: Args) -> Answer {
+pub async fn call(shared: Arc<Shared>, name: &str, args: Args) -> Result<Reply, String> {
     {
         let mut state = shared.state();
         if state.app_locked {
@@ -60,6 +80,9 @@ pub async fn call(shared: Arc<Shared>, name: &str, args: Args) -> Answer {
         if !state.limits.call(Instant::now()) {
             return Err("Too many tool calls. Wait a minute before calling again.".into());
         }
+    }
+    if name == "get_attachment" {
+        return super::attachment::get_attachment(shared, args).await;
     }
     match name {
         "list_accounts" => list_accounts(&shared),
@@ -74,10 +97,11 @@ pub async fn call(shared: Arc<Shared>, name: &str, args: Args) -> Answer {
         "wait_for_messages" => wait_for_messages(shared, args).await,
         _ => Err(format!("Unknown tool {name}")),
     }
+    .map(Reply::from)
 }
 
 /// The account a call is about, once BlazeFast may answer for it.
-fn account(shared: &Shared, wanted: Option<&str>) -> Result<AccountId, String> {
+pub(super) fn account(shared: &Shared, wanted: Option<&str>) -> Result<AccountId, String> {
     let state = shared.state();
     if state.app_locked {
         return Err(LOCKED.into());
@@ -101,14 +125,14 @@ fn account(shared: &Shared, wanted: Option<&str>) -> Result<AccountId, String> {
 
 /// What a call reads through: the account's archive and the handles agents
 /// know its chats and people by.
-struct Lens<'a> {
-    archive: &'a Archive,
+pub(super) struct Lens<'a> {
+    pub(super) archive: &'a Archive,
     handles: &'a Handles,
     account: &'a AccountId,
 }
 
 impl Lens<'_> {
-    fn chat_handle(&self, chat: &str) -> String {
+    pub(super) fn chat_handle(&self, chat: &str) -> String {
         self.handles.chat(self.account, chat)
     }
 
@@ -118,7 +142,7 @@ impl Lens<'_> {
 
     /// The chat a handle names. Anything else, a raw WhatsApp id included,
     /// names no chat, so an agent cannot ask after a phone number.
-    fn resolve(&self, handle: &str) -> Result<String, String> {
+    pub(super) fn resolve(&self, handle: &str) -> Result<String, String> {
         self.handles
             .resolve_chat(self.account, handle, self.archive)
             .map_err(database)?
@@ -154,7 +178,7 @@ impl Lens<'_> {
 
 /// Runs archive reads off the async threads, on the account's own
 /// read-only connection.
-async fn read<T: Send + 'static>(
+pub(super) async fn read<T: Send + 'static>(
     shared: &Arc<Shared>,
     account: &AccountId,
     work: impl FnOnce(&Lens) -> Result<T, String> + Send + 'static,
@@ -184,7 +208,7 @@ async fn read<T: Send + 'static>(
     .map_err(|_| "The archive read failed".to_owned())?
 }
 
-fn database(error: rusqlite::Error) -> String {
+pub(super) fn database(error: rusqlite::Error) -> String {
     log::warn!("MCP archive query failed: {error}");
     "The archive could not be read".into()
 }
@@ -211,7 +235,7 @@ fn permissions(
 
 /// A chat an agent may read, or the error that says it may not. A locked
 /// chat is reported as missing.
-fn readable(
+pub(super) fn readable(
     shared: &Shared,
     account: &AccountId,
     archive: &Archive,
@@ -465,7 +489,7 @@ async fn get_unread(shared: Arc<Shared>, args: Args) -> Answer {
     .await
 }
 
-fn required(value: Option<String>, name: &str) -> Result<String, String> {
+pub(super) fn required(value: Option<String>, name: &str) -> Result<String, String> {
     value
         .filter(|value| !value.trim().is_empty())
         .ok_or_else(|| format!("{name} is required"))

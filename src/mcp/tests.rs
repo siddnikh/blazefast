@@ -123,7 +123,9 @@ fn h(chat: &str) -> String {
 
 async fn call(fixture: &Fixture, name: &str, args: Value) -> Result<Value, String> {
     let args: Args = serde_json::from_value(args).unwrap();
-    tools::call(Arc::clone(&fixture.shared), name, args).await
+    tools::call(Arc::clone(&fixture.shared), name, args)
+        .await
+        .map(|reply| reply.value)
 }
 
 fn ids(list: &Value, key: &str) -> Vec<String> {
@@ -417,8 +419,8 @@ async fn an_auto_send_chat_sends_through_the_worker() {
     assert_eq!(approval, AgentApproval::AutoSend);
     reply.send(Ok("MSG1".into())).unwrap();
     let answer = sending.await.unwrap().unwrap();
-    assert_eq!(answer["status"], "sent");
-    assert_eq!(answer["message_id"], "MSG1");
+    assert_eq!(answer.value["status"], "sent");
+    assert_eq!(answer.value["message_id"], "MSG1");
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
@@ -990,4 +992,279 @@ async fn attachments_are_described_without_paths_or_keys() {
 
     let found = call(&fixture, "get_unread", json!({})).await.unwrap();
     assert!(!found.to_string().contains("photo.jpg"));
+}
+
+async fn fetch_attachment(fixture: &Fixture, args: Value) -> Result<tools::Reply, String> {
+    let args: Args = serde_json::from_value(args).unwrap();
+    tools::call(Arc::clone(&fixture.shared), "get_attachment", args).await
+}
+
+fn blocks(reply: &tools::Reply) -> Vec<Value> {
+    reply
+        .content
+        .iter()
+        .map(|block| serde_json::to_value(block).unwrap())
+        .collect()
+}
+
+fn png_file(dir: &std::path::Path, name: &str, width: u32, height: u32) -> PathBuf {
+    let image = image::RgbImage::from_fn(width, height, |x, y| {
+        image::Rgb([(x % 251) as u8, (y % 241) as u8, 120])
+    });
+    let path = dir.join(name);
+    image
+        .save_with_format(&path, image::ImageFormat::Png)
+        .unwrap();
+    path
+}
+
+fn photo(path: Option<PathBuf>) -> Content {
+    Content::Image {
+        caption: None,
+        media: media("image/png", 1000, path),
+        motion: None,
+    }
+}
+
+fn no_commands(fixture: &mut Fixture) {
+    assert!(fixture.commands.try_recv().is_err(), "the worker was asked");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn attachments_are_given_only_in_allowed_unlocked_chats() {
+    let mut fixture = fixture();
+    let file = png_file(fixture._dir.path(), "p.png", 10, 10);
+    for (chat, id) in [(OTHER, "p1"), (LOCKED, "p2"), (OPEN, "p3")] {
+        file_attachment(&fixture, chat, id, photo(Some(file.clone())));
+    }
+    let refused = fetch_attachment(&fixture, json!({ "chat": h(OTHER), "message_id": "p1" }))
+        .await
+        .err()
+        .unwrap();
+    assert!(refused.contains("request_chat_access"), "{refused}");
+    let hidden = fetch_attachment(&fixture, json!({ "chat": h(LOCKED), "message_id": "p2" }))
+        .await
+        .err()
+        .unwrap();
+    assert!(hidden.starts_with("No such chat"), "{hidden}");
+    let wrong = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "a" }))
+        .await
+        .err()
+        .unwrap();
+    assert!(wrong.contains("no attachment"), "{wrong}");
+    fixture.shared.state().app_locked = true;
+    let locked = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "p3" }))
+        .await
+        .err()
+        .unwrap();
+    assert!(locked.contains("locked"), "{locked}");
+    fixture.shared.state().app_locked = false;
+    fixture
+        .shared
+        .state()
+        .account_mut(&AccountId::first())
+        .unwrap()
+        .ready = false;
+    assert!(
+        fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "p3" }))
+            .await
+            .is_err()
+    );
+    no_commands(&mut fixture);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_downloaded_photo_comes_back_scaled_with_no_path() {
+    let mut fixture = fixture();
+    let file = png_file(fixture._dir.path(), "big.png", 3000, 2000);
+    file_attachment(&fixture, OPEN, "big", photo(Some(file)));
+    let reply = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "big" }))
+        .await
+        .unwrap();
+    no_commands(&mut fixture);
+    let content = blocks(&reply);
+    assert_eq!(content.len(), 1);
+    assert_eq!(content[0]["type"], "image");
+    assert_eq!(content[0]["mimeType"], "image/jpeg");
+    let data = base64::Engine::decode(
+        &base64::engine::general_purpose::STANDARD,
+        content[0]["data"].as_str().unwrap(),
+    )
+    .unwrap();
+    assert!(data.len() <= super::render::PICTURE_BYTES);
+    let back = image::load_from_memory(&data).unwrap();
+    assert_eq!((back.width(), back.height()), (1568, 1045));
+    assert_eq!(reply.value["returned"]["original_width"], 3000);
+    assert_eq!(reply.value["warning"], super::attachment::WARNING);
+    let text = reply.value.to_string();
+    for leak in [
+        "big.png",
+        "/private/",
+        "/Users/",
+        "/tmp",
+        "direct_path",
+        "mediaKey",
+    ] {
+        assert!(!text.contains(leak), "{leak} leaked: {text}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_missing_file_is_fetched_through_the_worker() {
+    let mut fixture = fixture();
+    file_attachment(&fixture, OPEN, "far", photo(None));
+    let file = png_file(fixture._dir.path(), "arrived.png", 40, 30);
+    let mut commands = std::mem::replace(&mut fixture.commands, mpsc::unbounded_channel().1);
+    let worker = tokio::spawn(async move {
+        match commands.recv().await {
+            Some(Command::AgentDownload {
+                chat,
+                message,
+                card,
+                reply,
+            }) => {
+                assert_eq!((chat.as_str(), message.as_str(), card), (OPEN, "far", None));
+                reply.send(Ok(file)).unwrap();
+            }
+            _ => panic!("no download asked for"),
+        }
+    });
+    let reply = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "far" }))
+        .await
+        .unwrap();
+    worker.await.unwrap();
+    assert_eq!(blocks(&reply)[0]["type"], "image");
+    assert_eq!(reply.value["attachment"]["downloaded"], true);
+    assert!(fixture.shared.state().fetching.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_slow_download_is_reported_and_counted_once() {
+    let mut fixture = fixture();
+    file_attachment(&fixture, OPEN, "slow", photo(None));
+    fixture.shared.state().download_wait = Some(Duration::from_millis(200));
+    let ask = json!({ "chat": h(OPEN), "message_id": "slow" });
+    let mut held = Vec::new();
+    for _ in 0..2 {
+        let reply = fetch_attachment(&fixture, ask.clone()).await.unwrap();
+        assert_eq!(reply.value["status"], "downloading");
+        assert!(reply.content.is_empty());
+        match fixture.commands.try_recv() {
+            Ok(Command::AgentDownload { reply, .. }) => held.push(reply),
+            _ => panic!("no download asked for"),
+        }
+    }
+    {
+        let mut state = fixture.shared.state();
+        assert_eq!(state.fetching.len(), 1);
+        let now = Instant::now();
+        for _ in 1..super::hub::DOWNLOADS_PER_MINUTE {
+            assert!(state.limits.download(now).is_ok(), "asking again counted");
+        }
+        assert!(state.limits.download(now).is_err());
+    }
+    // With the minute's downloads spent, another attachment is refused.
+    file_attachment(&fixture, OPEN, "next", photo(None));
+    let refused = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "next" }))
+        .await
+        .err()
+        .unwrap();
+    assert!(refused.contains("Wait a minute"), "{refused}");
+    let file = png_file(fixture._dir.path(), "late.png", 8, 8);
+    for reply in held {
+        let _ = reply.send(Ok(file.clone()));
+    }
+    let deadline = Instant::now() + Duration::from_secs(5);
+    while !fixture.shared.state().fetching.is_empty() && Instant::now() < deadline {
+        tokio::time::sleep(Duration::from_millis(10)).await;
+    }
+    assert!(fixture.shared.state().fetching.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn documents_come_whole_as_text_or_not_at_all_by_size() {
+    let mut fixture = fixture();
+    let dir = fixture._dir.path().to_owned();
+    let long = dir.join("notes.txt");
+    std::fs::write(&long, "x".repeat(super::render::TEXT_CHARS + 50)).unwrap();
+    let pdf = dir.join("small.pdf");
+    std::fs::write(&pdf, b"%PDF-1.4 tiny").unwrap();
+    let document = |path: Option<PathBuf>, mime: &str, size: u64, name: &str| Content::Document {
+        media: media(mime, size, path),
+        file_name: name.into(),
+        caption: None,
+        pages: None,
+    };
+    file_attachment(
+        &fixture,
+        OPEN,
+        "txt",
+        document(Some(long), "text/plain", 100_050, "notes.txt"),
+    );
+    file_attachment(
+        &fixture,
+        OPEN,
+        "pdf",
+        document(Some(pdf), "application/pdf", 13, "small.pdf"),
+    );
+    file_attachment(
+        &fixture,
+        OPEN,
+        "huge",
+        document(None, "application/pdf", 11 * 1024 * 1024, "huge.pdf"),
+    );
+
+    let text = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "txt" }))
+        .await
+        .unwrap();
+    assert_eq!(text.value["truncated"], true);
+    assert_eq!(
+        text.value["text"].as_str().unwrap().len(),
+        super::render::TEXT_CHARS
+    );
+
+    let whole = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "pdf" }))
+        .await
+        .unwrap();
+    let block = &blocks(&whole)[0];
+    assert_eq!(block["type"], "resource");
+    assert_eq!(block["resource"]["mimeType"], "application/pdf");
+    assert_eq!(
+        block["resource"]["uri"],
+        format!("blazefast://attachment/{}/pdf", h(OPEN))
+    );
+
+    let skipped = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "huge" }))
+        .await
+        .unwrap();
+    assert!(skipped.content.is_empty());
+    assert!(skipped.value["note"].as_str().unwrap().contains("10 MB"));
+    no_commands(&mut fixture);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_voice_note_comes_back_as_audio_with_a_transcript_field() {
+    let fixture = fixture();
+    let samples = vec![0.1f32; crate::voice::RATE as usize];
+    let path = fixture._dir.path().join("note.ogg");
+    std::fs::write(&path, crate::voice::encode(&samples).unwrap()).unwrap();
+    file_attachment(
+        &fixture,
+        OPEN,
+        "ptt",
+        Content::Audio {
+            media: media("audio/ogg; codecs=opus", 2000, Some(path)),
+            seconds: Some(1),
+            voice_note: true,
+            waveform: Vec::new(),
+        },
+    );
+    let reply = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "ptt" }))
+        .await
+        .unwrap();
+    let block = &blocks(&reply)[0];
+    assert_eq!(block["type"], "audio");
+    assert_eq!(block["mimeType"], "audio/ogg");
+    assert!(reply.value.get("transcript").is_some());
+    assert_eq!(reply.value["attachment"]["duration_seconds"], 1);
 }
