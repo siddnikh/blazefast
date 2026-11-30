@@ -1574,15 +1574,14 @@ mod tests {
     }
 
     #[test]
-    fn the_tray_template_cuts_the_bubble_out_of_the_disc() {
+    fn the_tray_template_is_the_bubble_with_the_spark_cut_out() {
         let size = 64;
         let template = tray_template_rgba(size);
         let alpha = |x: usize, y: usize| template[(y * size + x) * 4 + 3];
         assert_eq!(alpha(0, 0), 0);
-        assert_eq!(alpha(32, 32), 255, "inside the bubble is disc");
-        assert_eq!(alpha(32, 4), 255, "so is the rim above it");
-        let outline = (0..32).map(|y| alpha(32, y)).min().unwrap();
-        assert!(outline < 40, "the outline is cut out: {outline}");
+        assert_eq!(alpha(4, 32), 0, "the tile around the bubble is cut away");
+        assert_eq!(alpha(42, 36), 255, "the bubble is solid");
+        assert!(alpha(30, 29) < 40, "the spark is a hole: {}", alpha(30, 29));
         assert!(
             template
                 .as_chunks::<4>()
