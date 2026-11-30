@@ -9,7 +9,7 @@ pub use fastframe_update::{
     CHECK_INTERVAL, DownloadState, Installation, Kind, Prepared, Release, Source, Unsupported,
     Updater,
 };
-use fastframe_update::{MacConfig, ReqwestTransport, UpdateConfig};
+use fastframe_update::{MacConfig, Prereleases, ReqwestTransport, UpdateConfig};
 
 /// BlazeFast's releases.
 pub const CONFIG: UpdateConfig = UpdateConfig {
@@ -18,10 +18,11 @@ pub const CONFIG: UpdateConfig = UpdateConfig {
         executable_names: &[],
         legacy_bundle_names: &[],
     },
-    // Upstream BlazeFast's publisher keys, whose private halves this fork does
-    // not hold: no release can verify against them, so nothing is installed.
+    // This fork's own key; upstream ZapFast's keys are not trusted.
     publisher_key: Some(include_str!("../assets/update-public-key.hex")),
-    additional_publisher_keys: &[include_str!("../assets/update-public-key-next.hex")],
+    // Development builds carry a pre-release version (`0.21.4-dev.12`) and
+    // move to newer ones; a stable build is never offered a pre-release.
+    prereleases: Prereleases::WhenRunningPrerelease,
     ..UpdateConfig::new(
         "siddnikh/blazefast",
         "BlazeFast",
@@ -49,6 +50,8 @@ mod tests {
         CONFIG.validate().unwrap();
         assert_eq!(CONFIG.current_version, env!("CARGO_PKG_VERSION"));
         assert_eq!(CONFIG.slug, "blazefast");
+        assert_eq!(CONFIG.prereleases, Prereleases::WhenRunningPrerelease);
+        assert!(CONFIG.additional_publisher_keys.is_empty());
     }
 
     #[test]
