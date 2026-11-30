@@ -248,6 +248,18 @@ pub fn credential_store() -> Result<std::sync::Arc<dyn CredentialStoreApi>> {
     platform_store()
 }
 
+/// Unit tests never reach the OS keyring: macOS treats every rebuilt test
+/// binary as a new program and asks for the login password each time.
+#[cfg(test)]
+fn platform_store() -> Result<std::sync::Arc<dyn CredentialStoreApi>> {
+    static STORE: std::sync::OnceLock<std::sync::Arc<keyring_core::mock::Store>> =
+        std::sync::OnceLock::new();
+    let store = STORE
+        .get_or_init(|| keyring_core::mock::Store::new().expect("the mock keyring always opens"));
+    Ok(std::sync::Arc::clone(store) as std::sync::Arc<dyn CredentialStoreApi>)
+}
+
+#[cfg(not(test))]
 fn platform_store() -> Result<std::sync::Arc<dyn CredentialStoreApi>> {
     #[cfg(target_os = "linux")]
     let store = zbus_secret_service_keyring_store::Store::new();
