@@ -94,6 +94,11 @@ Windows Credential Manager. Back up both the archive and its keyring entry:
 copying only `archive.db` to another computer is not enough. A `session.db`
 from an earlier version is encrypted in place the next time ZapFast starts.
 
+The archive also keeps a full-text index of the text that message search
+reads, inside the same encrypted file. An archive from an earlier version is
+indexed a few thousand messages at a time after ZapFast starts; search works
+meanwhile, just more slowly.
+
 If the session's key is missing, the keyring is locked, or the key does not
 open it, ZapFast says so on the linking screen and leaves `session.db` as it
 is. It never makes a new session in its place, since that would unlink this

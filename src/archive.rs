@@ -25,6 +25,7 @@ pub use encryption::{
 #[cfg(test)]
 pub(crate) use encryption::{forget_key_in, key_in};
 mod favorites;
+mod search_index;
 pub use favorites::Favorite;
 mod labels;
 pub use labels::{DEFAULT_COLOR, LABEL_LIMIT, NAME_LIMIT};
@@ -613,6 +614,7 @@ impl Archive {
             }
         }
         connection.execute_batch(broadcast_lists::INDEX)?;
+        search_index::prepare(&connection)?;
         favorites::adopt_local_marks(&connection)?;
         Self::prune_receipts(&connection)?;
         Ok(Self { connection })
@@ -1806,6 +1808,24 @@ impl Archive {
         until: Option<i64>,
         limit: usize,
     ) -> Result<Vec<Message>> {
+        let phrase = self.indexed_phrase(needle)?;
+        self.search_chat_messages_with(chat, needle, from, until, limit, phrase.as_deref())
+    }
+
+    fn search_chat_messages_with(
+        &self,
+        chat: &str,
+        needle: &str,
+        from: Option<i64>,
+        until: Option<i64>,
+        limit: usize,
+        phrase: Option<&str>,
+    ) -> Result<Vec<Message>> {
+        let candidates = if phrase.is_some() {
+            "AND rowid IN (SELECT rowid FROM message_search WHERE message_search MATCH ?6)"
+        } else {
+            ""
+        };
         // Concrete bounds rather than `?2 IS NULL OR ...`, so SQLite walks the
         // `(chat, timestamp)` index over just the range.
         let sql = format!(
@@ -1815,21 +1835,39 @@ impl Archive {
              AND json_valid(content)
              AND json_extract(content, '$.kind') != 'disappearing_timer'
              AND (?4 IS NULL OR {SEARCHED_TEXT} LIKE ?4 ESCAPE '\\')
+             {candidates}
              ORDER BY timestamp DESC, COALESCE(history_order, 9223372036854775807) DESC, rowid DESC
              LIMIT ?5"
         );
         let mut statement = self.connection.prepare(&sql)?;
-        let rows = statement.query_map(
-            params![
-                chat,
-                from.unwrap_or(i64::MIN),
-                until.unwrap_or(i64::MAX),
-                search_pattern(needle),
-                limit as i64
-            ],
-            searched_message,
-        )?;
+        let (from, until) = (from.unwrap_or(i64::MIN), until.unwrap_or(i64::MAX));
+        let pattern = search_pattern(needle);
+        let rows = match phrase {
+            Some(phrase) => statement.query_map(
+                params![chat, from, until, pattern, limit as i64, phrase],
+                searched_message,
+            )?,
+            None => statement.query_map(
+                params![chat, from, until, pattern, limit as i64],
+                searched_message,
+            )?,
+        };
         rows.collect()
+    }
+
+    /// The full-text phrase that narrows a search for `needle`, when the
+    /// needle is long enough and every message is indexed.
+    fn indexed_phrase(&self, needle: &str) -> Result<Option<String>> {
+        match search_index::phrase(needle) {
+            Some(phrase) if search_index::ready(&self.connection)? => Ok(Some(phrase)),
+            _ => Ok(None),
+        }
+    }
+
+    /// Indexes for search up to `limit` of the messages archived before the
+    /// search index existed. True once every message is indexed.
+    pub fn index_for_search(&self, limit: usize) -> Result<bool> {
+        search_index::backfill(&self.connection, limit)
     }
 
     /// The rows the info panel files as media, documents and links: this
@@ -1891,18 +1929,37 @@ impl Archive {
     /// Searches visible message text, filenames, polls, contacts, and places.
     /// ASCII matching is case-insensitive; other text follows SQLite behavior.
     pub fn search_messages(&self, needle: &str, limit: usize) -> Result<Vec<Message>> {
+        let phrase = self.indexed_phrase(needle)?;
+        self.search_messages_with(needle, limit, phrase.as_deref())
+    }
+
+    fn search_messages_with(
+        &self,
+        needle: &str,
+        limit: usize,
+        phrase: Option<&str>,
+    ) -> Result<Vec<Message>> {
+        let candidates = if phrase.is_some() {
+            "AND rowid IN (SELECT rowid FROM message_search WHERE message_search MATCH ?3)"
+        } else {
+            ""
+        };
         let sql = format!(
             "SELECT {SEARCH_COLUMNS}
              FROM messages
              WHERE json_valid(content) AND {SEARCHED_TEXT} LIKE ?1 ESCAPE '\\'
+             {candidates}
              ORDER BY timestamp DESC, COALESCE(history_order, 9223372036854775807) DESC, rowid DESC
              LIMIT ?2"
         );
         let mut statement = self.connection.prepare(&sql)?;
-        let rows = statement.query_map(
-            params![search_pattern(needle), limit as i64],
-            searched_message,
-        )?;
+        let pattern = search_pattern(needle);
+        let rows = match phrase {
+            Some(phrase) => {
+                statement.query_map(params![pattern, limit as i64, phrase], searched_message)?
+            }
+            None => statement.query_map(params![pattern, limit as i64], searched_message)?,
+        };
         rows.collect()
     }
 
@@ -3075,7 +3132,8 @@ impl Archive {
     pub fn clear(&self) -> Result<()> {
         self.connection.execute_batch(
             "DELETE FROM poll_history; DELETE FROM poll_votes; DELETE FROM polls; DELETE FROM group_receipts; DELETE FROM edit_ids; DELETE FROM messages; DELETE FROM stars; DELETE FROM motion_clips; DELETE FROM chats; DELETE FROM chat_removals; DELETE FROM message_removals; DELETE FROM pending_message_removals; DELETE FROM contacts; DELETE FROM meta; DELETE FROM lids; DELETE FROM drafts; DELETE FROM local_chat_labels; DELETE FROM local_labels; DELETE FROM removed_recent_stickers; DELETE FROM favorite_stickers; DELETE FROM favorites; DELETE FROM favorite_changes;",
-        )
+        )?;
+        search_index::mark_complete(&self.connection)
     }
 }
 

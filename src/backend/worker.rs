@@ -1234,6 +1234,7 @@ pub async fn run(
                 worker.pump_poll_votes();
                 worker.pump_poll_history();
                 worker.pump_prefetch();
+                worker.pump_search_index();
                 worker.expire_timer_acks();
                 worker.prune_waiting_receipts();
                 worker.reconcile_call().await;
@@ -7316,6 +7317,30 @@ impl Worker {
         // Automatic requests retry quietly, as their timeouts do.
         if request.explicit && self.older_warned.insert(chat) {
             self.emit(Event::Error(error));
+        }
+    }
+
+    /// Messages the search index takes in one transaction while it catches up.
+    const SEARCH_INDEX_CHUNK: usize = 500;
+    /// How long a tick may spend indexing before the worker moves on.
+    const SEARCH_INDEX_BUDGET: Duration = Duration::from_millis(150);
+
+    /// Indexes messages archived before the search index existed, a chunk
+    /// at a time for at most [`Self::SEARCH_INDEX_BUDGET`] a tick, so neither the
+    /// start nor the worker waits on a large archive. Searches scan until
+    /// it is done. Once done this is one small read a tick.
+    fn pump_search_index(&mut self) {
+        let started = Instant::now();
+        loop {
+            match self.archive.index_for_search(Self::SEARCH_INDEX_CHUNK) {
+                Ok(true) => return,
+                Ok(false) if started.elapsed() < Self::SEARCH_INDEX_BUDGET => {}
+                Ok(false) => return,
+                Err(error) => {
+                    log::warn!("could not index messages for search: {error}");
+                    return;
+                }
+            }
         }
     }
 
