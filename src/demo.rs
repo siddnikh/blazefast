@@ -3296,6 +3296,16 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             "agents-tailnet" => agents_sample(app, true),
             "agents-end" => app.agents_page.to_end = true,
+            // The menu-bar panel as its own window, the way a left click on
+            // the status item opens it while BlazeFast runs in the
+            // background: unread counts, the chats agents may read, a reply
+            // and a read request waiting.
+            "tray-panel" => tray_panel_sample(app, TrayPanel::Waiting),
+            // The server off and nothing allowed or waiting.
+            "tray-panel-empty" => tray_panel_sample(app, TrayPanel::Empty),
+            // A long group name, a long draft, and every readable chat listed.
+            "tray-panel-long" => tray_panel_sample(app, TrayPanel::Long),
+            "tray-panel-failed" => tray_panel_sample(app, TrayPanel::Failed),
             "agents-advanced" => {
                 agents_sample(app, false);
                 app.agents_page.advanced = true;
@@ -4253,6 +4263,91 @@ fn agents_sample(app: &mut App, tailnet: bool) {
     app.mcp
         .notified
         .extend(reply.into_iter().chain(request).collect::<Vec<_>>());
+}
+
+/// What the menu-bar panel's sample shows.
+#[derive(Clone, Copy, PartialEq, Eq)]
+enum TrayPanel {
+    Waiting,
+    Empty,
+    Long,
+    Failed,
+}
+
+/// The menu-bar panel over the AI agents sample, opened as the panel's own
+/// window. Its answers have waited long enough to be clicked, so a
+/// screenshot shows them as they look once readable.
+fn tray_panel_sample(app: &mut App, variant: TrayPanel) {
+    use crate::ui::tray_panel::Host;
+    let shown = app.show_agents;
+    match variant {
+        TrayPanel::Empty => {
+            app.settings.mcp.agents_seen = true;
+        }
+        TrayPanel::Failed => {
+            app.settings.mcp.enabled = true;
+            app.settings.mcp.agents_seen = true;
+            app.mcp.status = crate::mcp::Status::Failed("port 8765 is in use".into());
+        }
+        TrayPanel::Waiting | TrayPanel::Long => {
+            agents_sample(app, false);
+            let account = app.account().id.clone();
+            let read = crate::archive::AgentAccess {
+                read: true,
+                auto_send: false,
+            };
+            let more = if variant == TrayPanel::Long { 8 } else { 4 };
+            let allowed: Vec<_> = SAMPLES
+                .iter()
+                .skip(2)
+                .take(more)
+                .map(|sample| (sample.id.to_owned(), read))
+                .chain([
+                    (FAMILY.to_owned(), read),
+                    (
+                        SAMPLES[0].id.to_owned(),
+                        crate::archive::AgentAccess {
+                            read: true,
+                            auto_send: true,
+                        },
+                    ),
+                ])
+                .collect();
+            let heard = app
+                .mcp
+                .observe(&account, crate::backend::Event::AgentAccess(allowed))
+                .is_none();
+            debug_assert!(heard);
+            if variant == TrayPanel::Long {
+                if let Some(chat) = app.chats.iter_mut().find(|chat| chat.id == FAMILY) {
+                    chat.name =
+                        "Family (Lisbon, Porto and everyone visiting for Grandma's 90th birthday)"
+                            .into();
+                }
+                // Older than the sample's own, so it leads the list.
+                let made = std::time::Instant::now() - std::time::Duration::from_secs(60);
+                let reply = app.mcp.shared.state().pending.add_reply(
+                    account,
+                    SAMPLES[2].id.into(),
+                    "Thanks for sending the plans over! I read through all of it this morning.\n\n\
+                     Saturday works for me: I can pick up the cake from the bakery on Rua Augusta \
+                     around 10, then swing by the flat to help set up the chairs and the long table \
+                     in the garden. If it rains we can move everything into the living room, there \
+                     is enough space if we push the sofa against the wall.\n\n\
+                     For Sunday, could someone else take the airport run? My car is in for a service \
+                     until Monday. Happy to cover the groceries instead, just send me the list."
+                        .into(),
+                    None,
+                    made,
+                );
+                app.mcp.notified.extend(reply);
+            }
+        }
+    }
+    app.show_agents = shown;
+    app.tray_panel.open(None, Host::Window);
+    app.tray_panel.expanded = variant == TrayPanel::Long;
+    app.tray_panel.settle_now();
 }
 
 pub fn sample_ids() -> Vec<&'static str> {
@@ -10024,6 +10119,99 @@ mod tests {
                 .map(|widget| (widget.id, widget.interact_rect))
                 .collect()
         })
+    }
+
+    /// A few frames of the menu-bar panel's own window, `height` points tall.
+    fn render_panel(app: &mut App, ctx: &egui::Context, height: f32) {
+        for _ in 0..4 {
+            let mut output = ctx.run_ui(
+                egui::RawInput {
+                    screen_rect: Some(egui::Rect::from_min_size(
+                        egui::Pos2::ZERO,
+                        egui::vec2(crate::ui::tray_panel::WIDTH, height),
+                    )),
+                    ..Default::default()
+                },
+                |ui| {
+                    app.background_frame(ui.ctx());
+                    app.panel_window_ui(ui);
+                },
+            );
+            output.textures_delta.clear();
+        }
+    }
+
+    /// Every sample of the menu-bar panel, in both themes, keeps its
+    /// controls inside its width and takes no more height than it needs.
+    /// Locked, it names no chat.
+    #[test]
+    fn the_tray_panel_fits_its_width() {
+        let width = crate::ui::tray_panel::WIDTH;
+        for page in [
+            "tray-panel",
+            "tray-panel,light",
+            "tray-panel-empty",
+            "tray-panel-empty,light",
+            "tray-panel-long",
+            "tray-panel-long,light",
+            "tray-panel-failed",
+            "tray-panel,app-lock",
+        ] {
+            let mut app = app();
+            apply_flags(&mut app, Some(page));
+            let ctx = egui::Context::default();
+            app.attach_panel(&ctx);
+            render_panel(&mut app, &ctx, 1400.0);
+            assert!(app.tray_panel.is_open(), "{page}: closed itself");
+            let outside: Vec<_> = ctx.viewport(|viewport| {
+                viewport
+                    .prev_pass
+                    .widgets
+                    .layers()
+                    .flat_map(|(_, widgets)| widgets.iter())
+                    .filter(|widget| widget.visible && widget.interact_rect.is_positive())
+                    .filter(|widget| {
+                        widget.interact_rect.left() < 0.0
+                            || widget.interact_rect.right() > width + 0.5
+                    })
+                    .map(|widget| widget.interact_rect)
+                    .collect()
+            });
+            assert!(
+                outside.is_empty(),
+                "{page}: {outside:?} past the panel's edge"
+            );
+            let (_, size) = app.tray_panel.placement(1.0);
+            assert!(
+                size.y > 150.0 && size.y < 1000.0,
+                "{page}: {} points tall",
+                size.y
+            );
+            let model = crate::ui::tray_panel::model(&app);
+            if page.contains("app-lock") {
+                assert!(model.locked);
+                assert!(model.cards.is_empty() && model.readable.is_empty());
+                assert_eq!(model.unread, Default::default());
+            } else if page.starts_with("tray-panel,") || page == "tray-panel" {
+                assert_eq!(model.cards.len(), 2, "{page}");
+                assert!(model.readable.len() > crate::ui::tray_panel::SHOWN);
+                assert!(model.unread.messages > 0);
+            }
+        }
+    }
+
+    /// While the window is up the panel is drawn as part of its frame.
+    #[test]
+    fn the_tray_panel_draws_inside_the_window() {
+        let mut app = app();
+        apply_flags(&mut app, Some("tray-panel"));
+        app.tray_panel
+            .open(None, crate::ui::tray_panel::Host::Child);
+        let ctx = egui::Context::default();
+        app.attach(&ctx);
+        render(&mut app, &ctx);
+        assert!(app.tray_panel.is_open());
+        assert!(!app.tray_panel.needs_first_frame());
     }
 
     /// Lays out a few frames of a window `size` points big.
