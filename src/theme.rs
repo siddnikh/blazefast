@@ -52,7 +52,7 @@ pub fn theme_status(status: fastframe_theme::Status) -> &'static str {
             "The Omarchy palette could not be loaded. Keeping the last usable appearance. See the log for details."
         }
         Status::Problem(Problem::LoaderFailed | _) => {
-            "Custom themes could not be loaded. Run zapfast reload-themes to try again."
+            "Custom themes could not be loaded. Run blazefast reload-themes to try again."
         }
     }
 }
@@ -658,7 +658,7 @@ pub fn tabular(weight: fastframe_fonts::Weight, size: f32) -> egui::FontId {
 }
 
 fn tabular_family(weight: fastframe_fonts::Weight) -> egui::FontFamily {
-    egui::FontFamily::Name(format!("zapfast-tabular-{}", weight.name()).into())
+    egui::FontFamily::Name(format!("blazefast-tabular-{}", weight.name()).into())
 }
 
 /// Installs fonts, icons, and base style.
@@ -822,7 +822,7 @@ fn install_fonts(ctx: &egui::Context) {
 fn add_tabular(fonts: &mut egui::FontDefinitions) {
     use fastframe_fonts::Weight;
     for weight in Weight::ALL {
-        let name = format!("zapfast-tabular-{}", weight.name());
+        let name = format!("blazefast-tabular-{}", weight.name());
         let mut data = egui::FontData::from_static(fastframe_fonts::INTER);
         data.tweak.coords = egui::epaint::text::VariationCoords::new([(b"wght", weight.value())]);
         fonts
@@ -894,7 +894,7 @@ fastframe_icons::icons! {
     /// Every icon the interface draws. Icons Spotifast ships too come from
     /// fastframe-icons (`lucide`); the rest are ZapFast's own files.
     pub enum Icon {
-        prefix: "zapfast-icon-",
+        prefix: "blazefast-icon-",
         directory: "../assets/icons/",
         Archive => "archive",
         ArrowDown => "arrow-down",
@@ -1086,14 +1086,14 @@ pub fn circle_button(
 pub fn mark(ui: &egui::Ui, center: egui::Pos2, diameter: f32) {
     let ctx = ui.ctx();
     let pixels = (diameter * ctx.pixels_per_point()).round().max(1.0) as usize;
-    let id = egui::Id::unique(("zapfast-mark", pixels));
+    let id = egui::Id::unique(("blazefast-mark", pixels));
     let texture = match ctx.data_mut(|data| data.get_temp::<egui::TextureHandle>(id)) {
         Some(texture) => texture,
         None => {
             let rgba = crate::util::app_icon_rgba(pixels);
             let image = egui::ColorImage::from_rgba_unmultiplied([pixels, pixels], &rgba);
             let texture = ctx.load_texture(
-                format!("zapfast-mark-{pixels}"),
+                format!("blazefast-mark-{pixels}"),
                 image,
                 egui::TextureOptions::LINEAR,
             );
@@ -1610,7 +1610,7 @@ mod tests {
         add_tabular(&mut fonts);
         for weight in Weight::ALL {
             let family = &fonts.families[&tabular_family(weight)];
-            assert_eq!(family[0], format!("zapfast-tabular-{}", weight.name()));
+            assert_eq!(family[0], format!("blazefast-tabular-{}", weight.name()));
             assert_eq!(family[1..], fonts.families[&weight.family()][..]);
         }
         let ctx = egui::Context::default();

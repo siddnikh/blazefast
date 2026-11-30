@@ -4471,7 +4471,7 @@ impl Worker {
                             .set_ephemeral(&chat, *expiration, timestamp)
                             .unwrap_or(false);
                         log::debug!(
-                            target: "zapfast::disappearing",
+                            target: "blazefast::disappearing",
                             "group timer update: duration={expiration}s timestamp={timestamp} accepted={accepted}"
                         );
                         if accepted {
@@ -5355,7 +5355,7 @@ impl Worker {
                         .set_ephemeral(&chat, expiration, timestamp)
                         .unwrap_or(false);
                     log::debug!(
-                        target: "zapfast::disappearing",
+                        target: "blazefast::disappearing",
                         "protocol timer update: duration={expiration}s timestamp={timestamp} fallback_timestamp={used_fallback} accepted={accepted}"
                     );
                     if accepted {
@@ -5372,7 +5372,7 @@ impl Worker {
                     }
                 } else {
                     log::debug!(
-                        target: "zapfast::disappearing",
+                        target: "blazefast::disappearing",
                         "protocol timer update missing expiration"
                     );
                 }
@@ -16183,7 +16183,7 @@ mod tests {
     #[test]
     fn attachment_staging_files_are_hidden_and_exclusive() {
         let directory = std::env::temp_dir().join(format!(
-            "zapfast-attachment-staging-{}",
+            "blazefast-attachment-staging-{}",
             rand::random::<u64>()
         ));
         std::fs::create_dir_all(&directory).expect("creates staging directory");
@@ -17987,7 +17987,7 @@ mod tests {
     #[tokio::test]
     async fn downloads_use_the_chosen_folder_and_fall_back_to_the_cache() {
         let (mut worker, _events, _, _) = receipt_tests::worker();
-        let root = std::env::temp_dir().join(format!("zapfast-downloads-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("blazefast-downloads-{}", std::process::id()));
         let chosen = root.join("Downloads/WhatsApp");
         worker
             .handle_command(Command::SetDownloadFolder(Some(chosen.clone())))
@@ -18491,7 +18491,8 @@ mod tests {
 
     #[test]
     fn starting_over_keeps_the_old_archive_and_forgets_the_link() {
-        let root = std::env::temp_dir().join(format!("zapfast-start-over-{}", std::process::id()));
+        let root =
+            std::env::temp_dir().join(format!("blazefast-start-over-{}", std::process::id()));
         let dirs = crate::paths::AppDirs::under(&root);
         dirs.ensure().unwrap();
         std::fs::write(dirs.archive_db(), b"encrypted").unwrap();
@@ -20738,7 +20739,7 @@ mod receipt_tests {
         static NEXT: std::sync::atomic::AtomicUsize = std::sync::atomic::AtomicUsize::new(0);
         let n = NEXT.fetch_add(1, std::sync::atomic::Ordering::Relaxed);
         let root =
-            std::env::temp_dir().join(format!("zapfast-worker-test-{}-{n}", std::process::id()));
+            std::env::temp_dir().join(format!("blazefast-worker-test-{}-{n}", std::process::id()));
         let worker = Worker {
             agent: Default::default(),
             cache_drops_after_commit: Default::default(),
@@ -23400,7 +23401,7 @@ mod receipt_tests {
         };
         worker.store_message(picture.clone(), None, None);
         let chat = PEER.to_owned();
-        let downloaded = std::path::PathBuf::from("/tmp/zapfast-photo.jpg");
+        let downloaded = std::path::PathBuf::from("/tmp/blazefast-photo.jpg");
         worker
             .archive
             .set_media_path(&chat, "photo", &downloaded)

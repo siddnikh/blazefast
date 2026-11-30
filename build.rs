@@ -6,10 +6,10 @@ fn main() {
 
     #[cfg(windows)]
     if std::env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("windows") {
-        println!("cargo:rerun-if-changed=packaging/windows/zapfast.ico");
+        println!("cargo:rerun-if-changed=packaging/windows/blazefast.ico");
         let mut resource = winresource::WindowsResource::new();
         resource
-            .set_icon("packaging/windows/zapfast.ico")
+            .set_icon("packaging/windows/blazefast.ico")
             .set("ProductName", "ZapFast")
             .set("FileDescription", "ZapFast");
         if let Err(error) = resource.compile() {

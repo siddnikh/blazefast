@@ -4,7 +4,7 @@
 #   ruby packaging/windows/msi.rb PAYLOAD PACKAGE VERSION [ARCH]
 #
 # PAYLOAD holds zapfast.exe, README.md, LICENSE, THIRD-PARTY-NOTICES.md and
-# zapfast-installer.txt. ARCH is x64 or arm64; without it, it comes from
+# blazefast-installer.txt. ARCH is x64 or arm64; without it, it comes from
 # NATIVE_PACKAGES_TARGET. Needs WiX 5 and its Util extension:
 #
 #   dotnet tool install --global wix --version 5.0.2
@@ -19,7 +19,7 @@ abort "#{package} already exists" if File.exist?(package)
 # Windows Installer versions are numeric: 1.2.3-beta.1 installs as 1.2.3.
 numeric = version.split("-").first
 success = system(
-  "wix", "build", File.join(__dir__, "zapfast.wxs"),
+  "wix", "build", File.join(__dir__, "blazefast.wxs"),
   "-arch", arch,
   "-ext", "WixToolset.Util.wixext",
   "-d", "Version=#{numeric}",

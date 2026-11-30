@@ -4982,7 +4982,7 @@ pub(crate) mod tests {
     #[test]
     fn deleting_a_chat_removes_it_with_its_messages_and_reports_its_media() {
         let archive = Archive::in_memory().expect("opens");
-        let media = PathBuf::from("/cache/zapfast/media/m2.jpg");
+        let media = PathBuf::from("/cache/blazefast/media/m2.jpg");
         let gone = furnished_chat(&archive, "1@s.whatsapp.net", &media);
         let kept = furnished_chat(&archive, "2@s.whatsapp.net", &media);
 
@@ -5093,7 +5093,7 @@ pub(crate) mod tests {
             width: None,
             height: None,
             album: None,
-            path: Some(PathBuf::from(format!("/cache/zapfast/media/{name}.jpg"))),
+            path: Some(PathBuf::from(format!("/cache/blazefast/media/{name}.jpg"))),
             state: Default::default(),
         };
         let card = |image: crate::model::Media| crate::model::InteractiveCard {
@@ -5147,7 +5147,7 @@ pub(crate) mod tests {
     #[test]
     fn clearing_a_chat_keeps_it_but_empties_its_messages_and_unread_count() {
         let archive = Archive::in_memory().expect("opens");
-        let media = PathBuf::from("/cache/zapfast/media/m2.jpg");
+        let media = PathBuf::from("/cache/blazefast/media/m2.jpg");
         let chat = furnished_chat(&archive, "1@s.whatsapp.net", &media);
 
         let removed = archive.clear_chat(&chat).expect("clear");
@@ -6251,7 +6251,7 @@ pub(crate) mod tests {
 
     #[test]
     fn read_positions_and_pending_sync_survive_reopening_the_archive() {
-        let dir = std::env::temp_dir().join(format!("zapfast-read-test-{}", std::process::id()));
+        let dir = std::env::temp_dir().join(format!("blazefast-read-test-{}", std::process::id()));
         let path = dir.join("archive.db");
         let _ = std::fs::remove_dir_all(&dir);
         let chat = "1@s.whatsapp.net";

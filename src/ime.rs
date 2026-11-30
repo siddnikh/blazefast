@@ -46,7 +46,7 @@ impl ImeEcho {
 
 impl egui::plugin::Plugin for ImeEcho {
     fn debug_name(&self) -> &'static str {
-        "zapfast-ime-echo"
+        "blazefast-ime-echo"
     }
 
     fn input_hook(&mut self, _ctx: &egui::Context, input: &mut egui::RawInput) {

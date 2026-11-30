@@ -11,20 +11,20 @@
 
 #[cfg(target_os = "macos")]
 fn main() {
+    use blazefast::model::Page;
     use objc2_app_kit::NSApplication;
-    use zapfast::model::Page;
 
     let mtm = objc2::MainThreadMarker::new().expect("a harness-less test runs on the main thread");
     let root = tempfile::tempdir().expect("a temporary directory");
-    let dirs = zapfast::paths::AppDirs::under(root.path());
-    let settings = zapfast::settings::Settings::default();
+    let dirs = blazefast::paths::AppDirs::under(root.path());
+    let settings = blazefast::settings::Settings::default();
     // The backend waits for the first drawn frame before it starts, so it
     // never links or opens an archive here.
-    let mut app = zapfast::app::App::new(
-        &zapfast::backend::Waker::default(),
+    let mut app = blazefast::app::App::new(
+        &blazefast::backend::Waker::default(),
         dirs,
         settings,
-        zapfast::app::AppOptions { tray: true },
+        blazefast::app::AppOptions { tray: true },
     )
     .expect("a fresh app over an empty folder");
     let ctx = egui::Context::default();

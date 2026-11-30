@@ -4,7 +4,7 @@
   - Installs zapfast.exe to %LOCALAPPDATA%\Programs\ZapFast, per user, so no
     UAC prompt. A Start menu shortcut opens it; a desktop shortcut is kept
     when one exists, as the Inno Setup installer offered it.
-  - zapfast-installer.txt tells ZapFast's updater that this copy came from an
+  - blazefast-installer.txt tells ZapFast's updater that this copy came from an
     installer, so an update downloads and runs the next package with
     INSTALLFOLDER set to the folder ZapFast runs from.
   - Takes over a copy installed by the Inno Setup installer: it installs into
@@ -14,7 +14,7 @@
     half a program behind.
 
   Build (see packaging/windows/msi.rb):
-    wix build zapfast.wxs -arch x64 -ext WixToolset.Util.wixext -d Version=1.2.3
+    wix build blazefast.wxs -arch x64 -ext WixToolset.Util.wixext -d Version=1.2.3
       -d SourceDir=... -pdbtype none -o zapfast.msi
 -->
 <Wix xmlns="http://wixtoolset.org/schemas/v4/wxs"
@@ -35,7 +35,7 @@
       DowngradeErrorMessage="A newer version of [ProductName] is already installed." />
     <MediaTemplate EmbedCab="yes" />
 
-    <Icon Id="ZapFastIcon" SourceFile="$(sys.SOURCEFILEDIR)zapfast.ico" />
+    <Icon Id="ZapFastIcon" SourceFile="$(sys.SOURCEFILEDIR)blazefast.ico" />
     <Property Id="ARPPRODUCTICON" Value="ZapFastIcon" />
     <Property Id="ARPURLINFOABOUT" Value="https://zapfast.rocks" />
     <Property Id="ARPHELPLINK" Value="https://github.com/crmne/zapfast/issues" />
@@ -87,8 +87,8 @@
       <Component Id="Program" Guid="{9068E83C-D2FA-4BF5-BD2B-996F56B1677C}">
         <File Id="ZapFastExe" Name="zapfast.exe" Source="$(SourceDir)\zapfast.exe" KeyPath="no" />
         <!-- The updater's sign that this copy came from an installer. -->
-        <File Id="InstallerMarker" Name="zapfast-installer.txt"
-          Source="$(SourceDir)\zapfast-installer.txt" KeyPath="no" />
+        <File Id="InstallerMarker" Name="blazefast-installer.txt"
+          Source="$(SourceDir)\blazefast-installer.txt" KeyPath="no" />
         <RegistryValue Root="HKCU" Key="Software\ZapFast"
           Name="InstallFolder" Type="string" Value="[INSTALLFOLDER]" KeyPath="yes" />
         <RemoveFolder Id="RemoveInstallFolder" On="uninstall" />

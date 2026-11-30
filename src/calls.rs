@@ -608,7 +608,7 @@ impl CameraCapture {
         let stopping = Arc::clone(&running);
         let forced = Arc::clone(&keyframe);
         std::thread::Builder::new()
-            .name("zapfast-camera".to_owned())
+            .name("blazefast-camera".to_owned())
             .spawn(move || {
                 let _alive = alive;
                 let controls = CaptureControls {
@@ -1404,7 +1404,7 @@ fn decode_remote(
     diag: Arc<crate::call_diag::CallVideo>,
 ) {
     let spawned = std::thread::Builder::new()
-        .name("zapfast-remote-video".to_owned())
+        .name("blazefast-remote-video".to_owned())
         .spawn(move || {
             use openh264::formats::YUVSource as _;
 

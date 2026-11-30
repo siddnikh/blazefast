@@ -109,7 +109,7 @@ impl BoundedImageLoader {
         let cache = Arc::clone(&self.cache);
         let bytes = bytes.clone();
         std::thread::Builder::new()
-            .name(format!("zapfast::bounded_image::load({uri:?})"))
+            .name(format!("blazefast::bounded_image::load({uri:?})"))
             .spawn(move || {
                 let result = decode_bounded(&bytes, bound).map(Arc::new);
                 // The draw site may have forgotten the image while it decoded;

@@ -1,11 +1,11 @@
 ﻿; No longer shipped: releases after 0.20.1 ship only the Windows Installer
-; package (zapfast.wxs), which takes over a copy this script installed.
+; package (blazefast.wxs), which takes over a copy this script installed.
 ; test-installer.ps1 still builds it to make such a copy to take over.
 ;
 ; Windows installer built from a release binary with Inno Setup 6.3 or newer:
 ;
 ;   iscc /DVersion=0.1.0 /DArch=x86_64 /DBinary=...\zapfast.exe ^
-;        /DOutputDir=dist packaging\windows\zapfast.iss
+;        /DOutputDir=dist packaging\windows\blazefast.iss
 ;
 ; Arch matches the Rust target: x86_64 or aarch64. Installation uses the
 ; current user's Programs folder and does not need administrator rights.
@@ -56,7 +56,7 @@ MinVersion=10.0
 LicenseFile=..\..\LICENSE
 OutputDir={#OutputDir}
 OutputBaseFilename=zapfast-v{#Version}-{#Arch}-pc-windows-msvc-setup
-SetupIconFile=zapfast.ico
+SetupIconFile=blazefast.ico
 Compression=lzma2/max
 SolidCompression=yes
 WizardStyle=modern
@@ -74,7 +74,7 @@ Source: "..\..\README.md"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\LICENSE"; DestDir: "{app}"; Flags: ignoreversion
 Source: "..\..\THIRD-PARTY-NOTICES.md"; DestDir: "{app}"; Flags: ignoreversion
 
-Source: "zapfast-installer.txt"; DestDir: "{app}"; Flags: ignoreversion
+Source: "blazefast-installer.txt"; DestDir: "{app}"; Flags: ignoreversion
 
 [Icons]
 Name: "{autoprograms}\{#AppName}"; Filename: "{app}\{#AppExeName}"; AppUserModelID: "io.github.siddnikh.blazefast"

@@ -5,8 +5,8 @@
     <key>CFBundleName</key><string>ZapFast</string>
     <key>CFBundleDisplayName</key><string>ZapFast</string>
     <key>CFBundleIdentifier</key><string>io.github.siddnikh.blazefast</string>
-    <key>CFBundleExecutable</key><string>zapfast</string>
-    <key>CFBundleIconFile</key><string>zapfast</string>
+    <key>CFBundleExecutable</key><string>blazefast</string>
+    <key>CFBundleIconFile</key><string>blazefast</string>
     <key>CFBundlePackageType</key><string>APPL</string>
     <key>CFBundleShortVersionString</key><string>__VERSION__</string>
     <key>CFBundleVersion</key><string>__VERSION__</string>

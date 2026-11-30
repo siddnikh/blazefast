@@ -14,7 +14,7 @@
     <string>io.github.siddnikh.blazefast.agent</string>
     <key>ProgramArguments</key>
     <array>
-        <string>__APP__/Contents/MacOS/zapfast</string>
+        <string>__APP__/Contents/MacOS/blazefast</string>
         <string>--start-hidden</string>
     </array>
     <key>RunAtLoad</key>

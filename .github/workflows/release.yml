@@ -132,7 +132,7 @@ jobs:
           else
             cp "target/${{ matrix.target }}/release/zapfast" "dist/$name/"
           fi
-          cp README.md LICENSE THIRD-PARTY-NOTICES.md packaging/zapfast-portable.txt "dist/$name/"
+          cp README.md LICENSE THIRD-PARTY-NOTICES.md packaging/blazefast-portable.txt "dist/$name/"
           if [ "${{ runner.os }}" = "Linux" ]; then
             # Desktop integration for package builds and hand-installs.
             cp --parents packaging/applications/zapfast.desktop packaging/icons/zapfast.svg contrib/omarchy/zapfast.json.tpl contrib/omarchy/zapfast-theme "dist/$name/"
@@ -160,7 +160,7 @@ jobs:
           $payload = "dist\windows-input-$target"
           New-Item -ItemType Directory -Force $payload | Out-Null
           Copy-Item "target\$target\release\zapfast.exe", README.md, LICENSE, THIRD-PARTY-NOTICES.md, `
-            packaging\windows\zapfast-installer.txt $payload
+            packaging\windows\blazefast-installer.txt $payload
           $packageTarget = if ($target.StartsWith("aarch64")) { "windows-arm64" } else { "windows-amd64" }
           $version = $env:GITHUB_REF_NAME.TrimStart("v")
           native-packages build --version $version --target $packageTarget `

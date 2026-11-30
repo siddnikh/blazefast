@@ -3,7 +3,7 @@ Type=Application
 Name=ZapFast
 GenericName=WhatsApp Client
 Comment=A native WhatsApp client
-Exec=zapfast %U
+Exec=blazefast %U
 Icon=blazefast
 Terminal=false
 Categories=Network;InstantMessaging;Chat;
@@ -15,4 +15,4 @@ Actions=quit;
 
 [Desktop Action quit]
 Name=Quit ZapFast
-Exec=zapfast quit
+Exec=blazefast quit

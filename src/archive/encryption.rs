@@ -501,7 +501,7 @@ mod tests {
         let directory = directory();
         let path = directory.path().join("archive.db");
         let store = keyring_core::mock::Store::new().unwrap();
-        let entry = store.build("zapfast-test", "archive", None).unwrap();
+        let entry = store.build("blazefast-test", "archive", None).unwrap();
         let key = key_from_entry(DatabaseKind::Archive, &path, &entry).unwrap();
         assert_eq!(
             *key,
@@ -642,7 +642,7 @@ mod tests {
             let path = directory.path().join("archive.db");
             let kept = directory.path().join("archive-unreadable.db");
             let store = keyring_core::mock::Store::new().unwrap();
-            let entry = store.build("zapfast-test", "archive", None).unwrap();
+            let entry = store.build("blazefast-test", "archive", None).unwrap();
             let original_key = key_from_entry(DatabaseKind::Archive, &path, &entry).unwrap();
             let connection = open(&path, &original_key).unwrap();
             connection
@@ -676,7 +676,7 @@ mod tests {
         let directory = directory();
         let path = directory.path().join("archive.db");
         let store = keyring_core::mock::Store::new().unwrap();
-        let entry = store.build("zapfast-test", "archive", None).unwrap();
+        let entry = store.build("blazefast-test", "archive", None).unwrap();
         entry.set_secret(&[]).unwrap();
         for contents in [b"".as_slice(), HEADER.as_slice()] {
             fs::write(&path, contents).unwrap();

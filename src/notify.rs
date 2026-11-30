@@ -320,8 +320,8 @@ const ALERT: &[u8] = include_bytes!("../assets/sounds/alert.wav");
 /// sounds go with it when the application bundle carries them.
 fn sound_file(sound: &NotificationSound) -> Option<&'static str> {
     match sound {
-        NotificationSound::Receive => Some("zapfast-receive.wav"),
-        NotificationSound::Alert => Some("zapfast-alert.wav"),
+        NotificationSound::Receive => Some("blazefast-receive.wav"),
+        NotificationSound::Alert => Some("blazefast-alert.wav"),
         _ => None,
     }
 }
@@ -593,7 +593,7 @@ mod tests {
 
     #[test]
     fn the_windows_shortcut_uses_the_notification_identity() {
-        let installer = include_str!("../packaging/windows/zapfast.iss");
+        let installer = include_str!("../packaging/windows/blazefast.iss");
         let shortcuts: Vec<_> = installer
             .lines()
             .filter(|line| {

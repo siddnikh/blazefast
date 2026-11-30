@@ -413,7 +413,7 @@ mod tests {
     };
 
     fn app() -> (App, tokio::sync::mpsc::UnboundedReceiver<Command>) {
-        let root = std::env::temp_dir().join(format!("zapfast-mcp-app-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("blazefast-mcp-app-{}", std::process::id()));
         let mut app = App::headless(
             crate::paths::AppDirs::under(&root),
             crate::settings::Settings::default(),
@@ -545,7 +545,7 @@ mod tests {
 
     #[test]
     fn what_the_worker_says_before_the_account_is_registered_is_kept() {
-        let root = std::env::temp_dir().join(format!("zapfast-mcp-early-{}", std::process::id()));
+        let root = std::env::temp_dir().join(format!("blazefast-mcp-early-{}", std::process::id()));
         let mut app = App::headless(
             crate::paths::AppDirs::under(&root),
             crate::settings::Settings::default(),

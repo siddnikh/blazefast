@@ -97,7 +97,7 @@ echo "==> Building"
 
 echo "==> Bundling and signing"
 mkdir -p "$(dirname "$build_app")"
-"$root/packaging/macos/bundle.sh" "$root/target/release/zapfast" "$build_app" "$version" >/dev/null
+"$root/packaging/macos/bundle.sh" "$root/target/release/blazefast" "$build_app" "$version" >/dev/null
 # bundle.sh's own CODESIGN_IDENTITY path asks Apple for a timestamp, which a
 # self-signed certificate cannot get, so sign over its ad-hoc signature here.
 codesign --force --entitlements "$root/packaging/macos/entitlements.plist" \
@@ -108,13 +108,13 @@ echo "==> Stopping the running copy"
 if launchctl print "$domain/$label" >/dev/null 2>&1; then
     launchctl bootout "$domain/$label" || true
 fi
-if pgrep -x zapfast >/dev/null; then
+if pgrep -x blazefast >/dev/null; then
     osascript -e "tell application id \"$bundle_id\" to quit" >/dev/null 2>&1 || true
     for _ in $(seq 1 20); do
-        pgrep -x zapfast >/dev/null || break
+        pgrep -x blazefast >/dev/null || break
         sleep 0.5
     done
-    if pgrep -x zapfast >/dev/null; then
+    if pgrep -x blazefast >/dev/null; then
         echo "BlazeFast is still running. Quit it from its menu, then run this again." >&2
         exit 1
     fi
