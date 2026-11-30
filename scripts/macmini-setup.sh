@@ -22,7 +22,7 @@
 set -euo pipefail
 
 label=rocks.zapfast.fork.agent
-bundle_id=me.paolino.fastsapp
+bundle_id=io.github.siddnikh.blazefast
 login_item_label="$bundle_id.autostart"
 root="$(cd "$(dirname "$0")/.." && pwd)"
 app="$HOME/Applications/ZapFast.app"

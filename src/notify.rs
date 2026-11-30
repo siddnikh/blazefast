@@ -422,7 +422,7 @@ pub fn lines(
 }
 
 /// The bundle identifier packaging/macos gives the app.
-const MACOS_BUNDLE_ID: &str = "me.paolino.fastsapp";
+const MACOS_BUNDLE_ID: &str = "io.github.siddnikh.blazefast";
 
 /// The identity notifications are sent under. macOS refuses a client whose
 /// identity is not the running bundle's before it asks for permission, so a

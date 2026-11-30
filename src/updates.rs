@@ -14,7 +14,7 @@ use fastframe_update::{MacConfig, ReqwestTransport, UpdateConfig};
 /// ZapFast's releases and the names its installations have had.
 pub const CONFIG: UpdateConfig = UpdateConfig {
     macos: MacConfig {
-        bundle_ids: &["me.paolino.fastsapp"],
+        bundle_ids: &["io.github.siddnikh.blazefast"],
         executable_names: &[],
         legacy_bundle_names: &[],
     },

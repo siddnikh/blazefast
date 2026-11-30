@@ -25,7 +25,7 @@ sed "s/__VERSION__/$numeric_version/g" "$here/Info.plist" > "$app/Contents/Info.
 
 # Starting in the tray at login: a login item cannot pass --start-hidden, so
 # SMAppService registers this agent from the bundle instead.
-identifier=me.paolino.fastsapp
+identifier=io.github.siddnikh.blazefast
 mkdir -p "$app/Contents/Library/LaunchAgents"
 cp "$here/autostart.plist" "$app/Contents/Library/LaunchAgents/$identifier.autostart.plist"
 
