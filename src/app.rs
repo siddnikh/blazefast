@@ -19200,8 +19200,18 @@ mod tests {
             url: "https://github.com/crmne/zapfast/releases/latest".into(),
             published_at: None,
         });
-        app.update_support = Some(Err("Use your package manager".into()));
+        app.update_support = Some(Ok(Installation {
+            executable: PathBuf::from("/fixture/zapfast"),
+            kind: Kind::Portable,
+        }));
         app.settings.download_updates_automatically = true;
+        app.maybe_download_update();
+        assert!(
+            matches!(app.update_download, DownloadState::Idle),
+            "update checks are off by default"
+        );
+        app.settings.check_for_updates = true;
+        app.update_support = Some(Err("Use your package manager".into()));
         app.maybe_download_update();
         assert!(matches!(app.update_download, DownloadState::Idle));
         let installation = Installation {
