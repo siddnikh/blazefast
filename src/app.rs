@@ -1355,7 +1355,7 @@ fn tray_action(event: fastframe_tray::Event, window_hidden: bool) -> Option<Acti
         Event::Toggle | Event::Menu(TRAY_SHOW) => Action::HideWindow,
         Event::Menu(TRAY_LOCK) => Action::LockApp,
         Event::Menu(TRAY_QUIT) => Action::Quit,
-        Event::Menu(_) => return None,
+        Event::Menu(_) | Event::Panel(_) => return None,
     })
 }
 

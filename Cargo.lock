@@ -2436,7 +2436,7 @@ checksum = "7360491ce676a36bf9bb3c56c1aa791658183a54d2744120f27285738d90465a"
 [[package]]
 name = "fastframe-audio"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "cpal",
  "libc",
@@ -2448,7 +2448,7 @@ dependencies = [
 [[package]]
 name = "fastframe-autostart"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "fastframe-file",
  "log",
@@ -2462,7 +2462,7 @@ dependencies = [
 [[package]]
 name = "fastframe-desktop"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "log",
  "mac-usernotifications",
@@ -2472,7 +2472,7 @@ dependencies = [
 [[package]]
 name = "fastframe-dirs"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "directories",
 ]
@@ -2480,7 +2480,7 @@ dependencies = [
 [[package]]
 name = "fastframe-dock"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "log",
  "objc2 0.6.5",
@@ -2494,7 +2494,7 @@ dependencies = [
 [[package]]
 name = "fastframe-emoji"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "egui",
  "fastframe-fonts",
@@ -2513,7 +2513,7 @@ dependencies = [
 [[package]]
 name = "fastframe-file"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "log",
  "windows-sys 0.61.2",
@@ -2522,7 +2522,7 @@ dependencies = [
 [[package]]
 name = "fastframe-fonts"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "directories",
  "egui",
@@ -2535,7 +2535,7 @@ dependencies = [
 [[package]]
 name = "fastframe-i18n"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "include-po",
  "polib",
@@ -2546,7 +2546,7 @@ dependencies = [
 [[package]]
 name = "fastframe-icons"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "egui",
 ]
@@ -2554,7 +2554,7 @@ dependencies = [
 [[package]]
 name = "fastframe-instance"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "directories",
  "getrandom 0.4.3",
@@ -2564,7 +2564,7 @@ dependencies = [
 [[package]]
 name = "fastframe-log"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "env_logger",
  "jiff 0.2.38",
@@ -2574,7 +2574,7 @@ dependencies = [
 [[package]]
 name = "fastframe-notifications"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "block2 0.6.2",
  "directories",
@@ -2597,7 +2597,7 @@ dependencies = [
 [[package]]
 name = "fastframe-power"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "log",
  "objc2 0.6.5",
@@ -2609,7 +2609,7 @@ dependencies = [
 [[package]]
 name = "fastframe-scroll"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "egui",
  "windows-sys 0.61.2",
@@ -2618,7 +2618,7 @@ dependencies = [
 [[package]]
 name = "fastframe-shell"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "eframe",
  "egui",
@@ -2634,7 +2634,7 @@ dependencies = [
 [[package]]
 name = "fastframe-text"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "egui",
  "zbus",
@@ -2643,7 +2643,7 @@ dependencies = [
 [[package]]
 name = "fastframe-theme"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "directories",
  "egui",
@@ -2656,7 +2656,7 @@ dependencies = [
 [[package]]
 name = "fastframe-titlebar"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "block2 0.6.2",
  "directories",
@@ -2673,7 +2673,7 @@ dependencies = [
 [[package]]
 name = "fastframe-tray"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "ksni",
  "log",
@@ -2687,7 +2687,7 @@ dependencies = [
 [[package]]
 name = "fastframe-update"
 version = "0.18.0"
-source = "git+https://github.com/siddnikh/fastframe?rev=eee8ff104a73ae2c8d0f43a30ed0280f2e433073#eee8ff104a73ae2c8d0f43a30ed0280f2e433073"
+source = "git+https://github.com/siddnikh/fastframe?rev=9c7af3090dfd73fa635276daaaa6266b785ee786#9c7af3090dfd73fa635276daaaa6266b785ee786"
 dependencies = [
  "anyhow",
  "fastframe-dirs",
