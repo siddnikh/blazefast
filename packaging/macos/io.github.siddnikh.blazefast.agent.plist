@@ -1,9 +1,9 @@
 <?xml version="1.0" encoding="UTF-8"?>
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <!--
-  Keeps ZapFast running in the menu bar for as long as the person is logged
+  Keeps BlazeFast running in the menu bar for as long as the person is logged
   in. scripts/macmini-setup.sh fills in __APP__ and __HOME__ and installs it
-  as ~/Library/LaunchAgents/rocks.zapfast.fork.agent.plist.
+  as ~/Library/LaunchAgents/io.github.siddnikh.blazefast.agent.plist.
 
   The bundled binary runs directly, not through /usr/bin/open, so launchd
   supervises the process itself and notifications keep the bundle's identity.
@@ -11,7 +11,7 @@
 <plist version="1.0">
 <dict>
     <key>Label</key>
-    <string>rocks.zapfast.fork.agent</string>
+    <string>io.github.siddnikh.blazefast.agent</string>
     <key>ProgramArguments</key>
     <array>
         <string>__APP__/Contents/MacOS/zapfast</string>
@@ -20,7 +20,7 @@
     <key>RunAtLoad</key>
     <true/>
     <!--
-      Not KeepAlive true: a launch that finds ZapFast already running asks it
+      Not KeepAlive true: a launch that finds BlazeFast already running asks it
       to stay hidden and exits 0, and so does Quit from the menu. Only a crash
       or a failed start comes back.
     -->
@@ -36,8 +36,8 @@
     <key>LimitLoadToSessionType</key>
     <string>Aqua</string>
     <key>StandardOutPath</key>
-    <string>__HOME__/Library/Logs/ZapFast/agent.log</string>
+    <string>__HOME__/Library/Logs/BlazeFast/agent.log</string>
     <key>StandardErrorPath</key>
-    <string>__HOME__/Library/Logs/ZapFast/agent.log</string>
+    <string>__HOME__/Library/Logs/BlazeFast/agent.log</string>
 </dict>
 </plist>

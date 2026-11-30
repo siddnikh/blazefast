@@ -6,12 +6,12 @@
 #
 # The identity is a self-signed code-signing certificate in your login
 # keychain. A fixed identity keeps the Keychain's "Always Allow" answers for
-# ZapFast's database keys valid across rebuilds; an ad-hoc signature changes
+# BlazeFast's database keys valid across rebuilds; an ad-hoc signature changes
 # with every build, so macOS would ask again after each one. To make one:
 #
 #   1. Open Keychain Access, then Keychain Access > Certificate Assistant >
 #      Create a Certificate...
-#   2. Name: for example "ZapFast Local Signing". Identity Type: Self-Signed
+#   2. Name: for example "BlazeFast Local Signing". Identity Type: Self-Signed
 #      Root. Certificate Type: Code Signing. Create, then Done.
 #   3. Pass that name to this script.
 #
@@ -21,14 +21,14 @@
 # It never installs anything system-wide.
 set -euo pipefail
 
-label=rocks.zapfast.fork.agent
+label=io.github.siddnikh.blazefast.agent
 bundle_id=io.github.siddnikh.blazefast
 login_item_label="$bundle_id.autostart"
 root="$(cd "$(dirname "$0")/.." && pwd)"
-app="$HOME/Applications/ZapFast.app"
-build_app="$root/target/macmini/ZapFast.app"
+app="$HOME/Applications/BlazeFast.app"
+build_app="$root/target/macmini/BlazeFast.app"
 agent="$HOME/Library/LaunchAgents/$label.plist"
-logs="$HOME/Library/Logs/ZapFast"
+logs="$HOME/Library/Logs/BlazeFast"
 domain="gui/$(id -u)"
 
 identity=""
@@ -69,8 +69,8 @@ confirm() {
 }
 
 if launchctl print "$domain/$login_item_label" >/dev/null 2>&1; then
-    echo "ZapFast's own Start at login is on, and it would start a second copy" >&2
-    echo "alongside the LaunchAgent. Turn it off in ZapFast's Settings (Start at" >&2
+    echo "BlazeFast's own Start at login is on, and it would start a second copy" >&2
+    echo "alongside the LaunchAgent. Turn it off in BlazeFast's Settings (Start at" >&2
     echo "login), or under System Settings > General > Login Items, then run this again." >&2
     exit 1
 fi
@@ -79,11 +79,11 @@ version="$(sed -n 's/^version = "\(.*\)"/\1/p' "$root/Cargo.toml" | head -1)"
 
 cat <<PLAN
 This will:
-  1. Build ZapFast $version in release mode (cargo build --release --locked).
+  1. Build BlazeFast $version in release mode (cargo build --release --locked).
   2. Bundle it with packaging/macos/bundle.sh into
      $build_app
      and sign it with "$identity".
-  3. Stop the LaunchAgent $label if it is loaded, and quit a running ZapFast.
+  3. Stop the LaunchAgent $label if it is loaded, and quit a running BlazeFast.
   4. Replace $app with the new build.
   5. Install $agent
      (logs in $logs) and load it with launchctl bootstrap $domain.
@@ -115,7 +115,7 @@ if pgrep -x zapfast >/dev/null; then
         sleep 0.5
     done
     if pgrep -x zapfast >/dev/null; then
-        echo "ZapFast is still running. Quit it from its menu, then run this again." >&2
+        echo "BlazeFast is still running. Quit it from its menu, then run this again." >&2
         exit 1
     fi
 fi
@@ -131,7 +131,7 @@ sed -e "s|__APP__|$app|g" -e "s|__HOME__|$HOME|g" \
     "$root/packaging/macos/$label.plist" >"$agent"
 plutil -lint "$agent" >/dev/null
 launchctl bootstrap "$domain" "$agent"
-echo "ZapFast is running in the menu bar. Its own log is"
+echo "BlazeFast is running in the menu bar. Its own log is"
 echo "~/Library/Application Support/io.github.siddnikh.blazefast/blazefast.log; what it prints"
 echo "before logging starts, a crash included, goes to $logs/agent.log."
 
@@ -148,7 +148,7 @@ fi
 cat <<'AFTER'
 
 Done. Two things the script cannot do for you:
-  - The first start asks for the login keychain's password for ZapFast's
+  - The first start asks for the login keychain's password for BlazeFast's
     database keys. Choose "Always Allow" so later starts and rebuilds signed
     with the same identity do not ask again.
   - After a power cut nothing runs until someone logs in: see FORK.md about
