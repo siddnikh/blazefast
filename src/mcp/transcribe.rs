@@ -67,6 +67,26 @@ pub fn decode(path: &Path) -> Result<Vec<f32>, String> {
     Ok(samples)
 }
 
+/// `dir` with the owner's home folder written as `~`, so an agent is not
+/// told the account's name.
+fn without_home(dir: &Path) -> String {
+    let home = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_path_buf());
+    match home.and_then(|home| dir.strip_prefix(home).ok().map(Path::to_path_buf)) {
+        Some(rest) => format!("~/{}", rest.display()),
+        None => dir.display().to_string(),
+    }
+}
+
+/// Tells a running model to stop when dropped, however the call that
+/// started it ends.
+struct StopOnDrop(Arc<AtomicBool>);
+
+impl Drop for StopOnDrop {
+    fn drop(&mut self) {
+        self.0.store(true, Ordering::SeqCst);
+    }
+}
+
 /// What a model heard.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Heard {
@@ -127,11 +147,7 @@ impl Transcriber {
     }
 
     fn missing(&self) -> String {
-        let places: Vec<String> = self
-            .dirs
-            .iter()
-            .map(|dir| dir.display().to_string())
-            .collect();
+        let places: Vec<String> = self.dirs.iter().map(|dir| without_home(dir)).collect();
         format!(
             "No speech model found. The owner can put a ggml Whisper model, such as ggml-large-v3-turbo-q5_0.bin, in {}.",
             places.join(" or ")
@@ -161,6 +177,7 @@ impl Transcriber {
             };
         let abort = Arc::new(AtomicBool::new(false));
         let stop = Arc::clone(&abort);
+        let _stop_on_drop = StopOnDrop(abort);
         let name = model
             .file_name()
             .map(|name| name.to_string_lossy().into_owned())
@@ -184,12 +201,9 @@ impl Transcriber {
                 Outcome::Unavailable("The audio could not be transcribed.".into())
             }
             Ok(Err(_)) => Outcome::Unavailable("The audio could not be transcribed.".into()),
-            Err(_) => {
-                abort.store(true, Ordering::SeqCst);
-                Outcome::Unavailable(
-                    "Transcribing took too long and was stopped. Try a shorter recording.".into(),
-                )
-            }
+            Err(_) => Outcome::Unavailable(
+                "Transcribing took too long and was stopped. Try a shorter recording.".into(),
+            ),
         }
     }
 }
@@ -424,6 +438,42 @@ mod tests {
             panic!("an endless run finished");
         };
         assert!(again.contains("too long"), "{again}");
+    }
+
+    #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+    async fn a_call_that_is_dropped_still_stops_the_model() {
+        let dir = tempfile::tempdir().unwrap();
+        let models = dir.path().join("whisper");
+        touch(&models, "ggml-small-q5_1.bin");
+        let stopped = Arc::new(AtomicBool::new(false));
+        let transcriber = Transcriber::new(
+            vec![models],
+            Some(Arc::new(Endless(Arc::clone(&stopped)))),
+            Duration::from_secs(60),
+        );
+        let note = voice_note(dir.path(), 0.5);
+        let dropped =
+            tokio::time::timeout(Duration::from_millis(200), transcriber.transcribe(note)).await;
+        assert!(dropped.is_err());
+        let deadline = std::time::Instant::now() + Duration::from_secs(5);
+        while !stopped.load(Ordering::SeqCst) && std::time::Instant::now() < deadline {
+            std::thread::sleep(Duration::from_millis(10));
+        }
+        assert!(stopped.load(Ordering::SeqCst), "the model kept running");
+    }
+
+    #[test]
+    fn the_note_names_folders_under_home_without_it() {
+        let Some(home) = directories::BaseDirs::new().map(|dirs| dirs.home_dir().to_owned()) else {
+            return;
+        };
+        let dirs = vec![home.join(".blazefast-test-no-such-folder/whisper")];
+        let note = Transcriber::new(dirs, None, TIMEOUT).missing();
+        assert!(
+            note.contains("~/.blazefast-test-no-such-folder/whisper"),
+            "{note}"
+        );
+        assert!(!note.contains(&*home.to_string_lossy()), "{note}");
     }
 
     /// Runs the real model on a short synthetic note when one is installed.

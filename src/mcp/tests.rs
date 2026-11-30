@@ -1182,6 +1182,20 @@ async fn a_slow_download_is_reported_and_counted_once() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_call_dropped_while_waiting_lets_its_download_go() {
+    let fixture = fixture();
+    file_attachment(&fixture, OPEN, "slow", photo(None));
+    fixture.shared.state().download_wait = Some(Duration::from_secs(30));
+    let ask = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "slow" }));
+    assert!(
+        tokio::time::timeout(Duration::from_millis(300), ask)
+            .await
+            .is_err()
+    );
+    assert!(fixture.shared.state().fetching.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn documents_come_whole_as_text_or_not_at_all_by_size() {
     let mut fixture = fixture();
     let dir = fixture._dir.path().to_owned();

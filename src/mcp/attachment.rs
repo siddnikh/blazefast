@@ -153,42 +153,51 @@ async fn fetch(
     }
     let (sender, wait) = {
         let mut state = shared.state();
-        if !state.fetching.contains(&key) {
-            state.limits.download(Instant::now())?;
-            state.fetching.insert(key.clone());
-        }
         let sender = state
             .account(&key.0)
             .ok_or("No such account")?
             .sender
             .clone();
+        if !state.fetching.contains(&key) {
+            state.limits.download(Instant::now())?;
+            state.fetching.insert(key.clone());
+        }
         (sender, state.download_wait.unwrap_or(DOWNLOAD_WAIT))
     };
     let mut answer = sender.download(key.1.clone(), key.2.clone(), key.3);
-    let settled = tokio::time::timeout(wait, &mut answer).await;
-    let done = |shared: &Shared| {
-        shared.state().fetching.remove(&key);
+    let mut fetching = Fetching {
+        shared: Arc::clone(shared),
+        key: Some(key),
     };
-    match settled {
-        Ok(Ok(Ok(path))) => {
-            done(shared);
-            Ok(Some(path))
-        }
-        Ok(Ok(Err(error))) => {
-            done(shared);
-            Err(download_error(&error))
-        }
-        Ok(Err(_)) => {
-            done(shared);
-            Err("The account did not answer.".into())
-        }
+    match tokio::time::timeout(wait, &mut answer).await {
+        Ok(Ok(Ok(path))) => Ok(Some(path)),
+        Ok(Ok(Err(error))) => Err(download_error(&error)),
+        Ok(Err(_)) => Err("The account did not answer.".into()),
         Err(_) => {
-            let shared = Arc::clone(shared);
+            let still = Fetching {
+                shared: Arc::clone(shared),
+                key: fetching.key.take(),
+            };
             tokio::spawn(async move {
                 let _ = answer.await;
-                shared.state().fetching.remove(&key);
+                drop(still);
             });
             Ok(None)
+        }
+    }
+}
+
+/// An attachment counted as being downloaded for agents until this is
+/// dropped, however the call waiting for it ends.
+struct Fetching {
+    shared: Arc<Shared>,
+    key: Option<Fetch>,
+}
+
+impl Drop for Fetching {
+    fn drop(&mut self) {
+        if let Some(key) = self.key.take() {
+            self.shared.state().fetching.remove(&key);
         }
     }
 }
