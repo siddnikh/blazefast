@@ -16,7 +16,7 @@ still describes everything else.
 - **The device session is encrypted.** Each account's `session.db` (the
   linked device's identity and Signal keys) is a SQLCipher database, as the
   archive already was, with its own random key in the login keychain under
-  `rocks.zapfast.ZapFast`, account `session-<digest>`. A plaintext
+  `io.github.siddnikh.blazefast`, account `session-<digest>`. A plaintext
   `session.db` is encrypted in place at the next start. If the key is
   missing, the keychain is locked, or the key does not open the file,
   ZapFast stops on the linking screen with the reason and leaves the file
@@ -59,7 +59,8 @@ app with the `preview` profile and publishes it as the prerelease
 `v<next patch>-dev.<run number>`, for example `v0.21.4-dev.12` while
 `Cargo.toml` says 0.21.3. The workflow writes that version into the build
 itself, so nothing is edited by hand, and each build is newer than the one
-before. The release carries `blazefast-v<version>-macos-universal.dmg`,
+before. Run numbers belong to the workflow file: renaming it starts them
+again at 1, so raise the patch version in `Cargo.toml` in the same commit. The release carries `blazefast-v<version>-macos-universal.dmg`,
 `checksums.txt` and `checksums.txt.sig`, which is what the updater reads.
 The newest ten development releases are kept. A newer push cancels a build
 still running for the same branch. Pushing a `blazefast-<version>` tag
