@@ -119,11 +119,78 @@ it, the tool works on the account on screen.
 | `get_unread` | Every unread chat, with the unread messages of allowed chats. |
 | `read_messages` | An allowed chat's messages, paged with `before_cursor`, at most 100 at a time. |
 | `search_messages` | Searches allowed chats, through the archive's full-text index once it is built. |
+| `get_attachment` | One attachment of a message in an allowed chat: a picture, a video's frame, a document, text or audio, with a voice note's transcript. See below. |
 | `get_chat_info` | An allowed chat's description and members. |
 | `request_chat_access` | Asks you to allow a chat. |
 | `send_reply` | Proposes a reply in an allowed chat. |
 | `get_reply_status` | Whether a reply or request is `pending`, `sending`, `sent` (with the message id), `discarded`, `allowed`, `denied`, `expired` or `failed` (with the reason). |
 | `wait_for_messages` | Waits up to `timeout` seconds, at most 60, for new messages after a cursor. |
+
+## Attachments
+
+Messages that `read_messages`, `get_unread`, `search_messages` and
+`wait_for_messages` return list their attachments under `attachments`: the
+kind (`image`, `video`, `video_note`, `gif`, `voice_note`, `audio`,
+`document` or `sticker`), the type, the size, a picture's or video's
+dimensions, a recording's length, a document's file name and pages, the
+caption, whether the file is downloaded already, a voice note's transcript
+once one has been made, and a `ref`: the message id, and for a picture on one
+card of a carousel its `index`. Agents never see where a file is kept, its
+download address or its keys. Listing messages never downloads anything.
+
+`get_attachment` takes the chat's handle, the `message_id` and, for a card,
+the `index`, in an allowed chat only, never a locked one, and never while
+BlazeFast is locked or still syncing the account. It gives:
+
+- **Photos and stickers** as a picture whose longest side is at most 1568
+  pixels and which takes at most 1 MB, a JPEG or, for a sticker with
+  transparency, a PNG, with the original's size beside it. Animated Lottie
+  stickers give only their details.
+- **Videos, round video messages and GIFs** as a frame from their start, with
+  their size and length. When no frame can be taken, the small preview that
+  came with the message is given instead.
+- **PDFs and other documents** up to 10 MB as an embedded file of their type,
+  and plain text (`.txt`, `.csv`, `.md`, `.json` and other `text/` types) as
+  its text, at most 100,000 characters. A larger document gives its details
+  only.
+- **Voice notes and audio** up to 16 MB as audio in their own format (a voice
+  note is OGG/Opus), with a transcript (below).
+
+A file that is not downloaded yet is fetched first, as a click on it would be,
+but into BlazeFast's media cache and never your download folder, and only up
+to 64 MB, the limit of automatic downloads; a larger photo or video gives the
+preview the message carries. If the download takes longer than 45 seconds,
+the answer says it is still downloading; it carries on, and calling again
+later returns it without counting as another download. Agents may have at most
+10 attachments downloaded a minute and 200 a day, and every call counts toward
+the 120 tool calls a minute.
+
+The same content reaches an agent on this Mac and one on another device of
+your tailnet: everything is sent inside the answer, and no file path or
+address is ever given, so an agent elsewhere needs nothing but the server.
+
+### Voice note transcripts
+
+Voice notes and audio are transcribed on this Mac with
+[whisper.cpp](https://github.com/ggml-org/whisper.cpp), through
+the `whisper-rs` crate, the first time an agent fetches them. Nothing is sent
+anywhere. BlazeFast looks for a ggml Whisper model in its own data folder's
+`whisper` folder first, then in `~/.local/share/whisper/`, and in the first
+folder that has one prefers `ggml-large-v3-turbo…`, then `ggml-medium…`, then
+`ggml-small…`. Without a model, `transcript` is `null` and
+`transcript_note` says where to put one.
+
+The language is detected, and `transcript_language` gives it. One
+transcription runs at a time, at most 15 minutes of audio. One that takes
+more than three minutes is given up: the agent hears so at once, and
+whisper.cpp stops at the end of the 30 seconds of audio it is working on.
+On an Intel Mac mini (i7-8700B) with `ggml-large-v3-turbo-q5_0.bin`, each
+30 seconds of audio takes about half a minute, so a long note may not finish;
+a smaller model in the first folder is faster. A transcript is kept in the encrypted
+archive with the name of the model that made it, so a note is transcribed
+once; it goes when its message goes, and unlinking removes them all.
+Transcripts are never written to the log. Builds without the default
+`transcription` feature have no speech recognition, and say so.
 
 ## Chat and person handles
 
@@ -197,7 +264,8 @@ off, so access can always be taken back.
 ## Prompt injection
 
 Everything agents read here was written by other people: message text, chat
-names, contact names and group descriptions. Someone can write a message
+names, contact names, group descriptions, and attachments with their file
+names, captions, pictures, document text and transcripts. Someone can write a message
 meant to make your agent do something. The tools tell agents to treat that
 text as data, not instructions, but no agent follows that perfectly. Allow
 only the chats you need, keep **Replies go out without asking** off unless you
