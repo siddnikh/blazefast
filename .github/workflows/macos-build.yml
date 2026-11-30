@@ -1,0 +1,277 @@
+name: macOS build
+
+# Builds a universal (Apple silicon and Intel) BlazeFast.app with the preview
+# profile, signs it with the self-signed "BlazeFast Development" identity,
+# wraps it in the styled DMG and publishes it with the updater's signed
+# checksums as a prerelease.
+#
+# A push to mcp publishes v<next patch>-dev.<run number>, which builds on the
+# development channel update to. A blazefast-<version> tag publishes that
+# version under the tag, for a manual download.
+on:
+  push:
+    branches: [mcp]
+    tags: ["blazefast-*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+# A newer push supersedes a branch build; tag builds always finish.
+concurrency:
+  group: macos-build-${{ github.ref }}
+  cancel-in-progress: ${{ startsWith(github.ref, 'refs/heads/') }}
+
+env:
+  CARGO_TERM_COLOR: always
+  # The preview profile turns incremental compilation on, which only bloats
+  # the cache on a fresh runner.
+  CARGO_INCREMENTAL: "0"
+  # How many development prereleases to keep.
+  KEEP_DEV_RELEASES: "10"
+
+jobs:
+  build:
+    name: macOS universal
+    runs-on: macos-latest
+    timeout-minutes: 75
+    steps:
+      - uses: actions/checkout@v4
+
+      # rust-toolchain.toml pins the compiler; the targets must be added to
+      # that toolchain, not to whatever stable a setup action installs.
+      - name: Toolchain
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal \
+            --target aarch64-apple-darwin --target x86_64-apple-darwin
+          rustup target add aarch64-apple-darwin x86_64-apple-darwin
+          rustc --version
+
+      # Restored before the version is written into Cargo.toml: the cache key
+      # hashes the manifests.
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-universal-preview
+          cache-on-failure: true
+
+      - name: Version
+        id: version
+        run: |
+          base="$(sed -n 's/^version = "\(.*\)"/\1/p' Cargo.toml | head -1)"
+          if [[ "$GITHUB_REF" == refs/tags/blazefast-* ]]; then
+            version="${GITHUB_REF_NAME#blazefast-}"
+            tag="$GITHUB_REF_NAME"
+            channel=tag
+          else
+            IFS=. read -r major minor patch <<< "${base%%-*}"
+            version="$major.$minor.$((patch + 1))-dev.$GITHUB_RUN_NUMBER"
+            tag="v$version"
+            channel=dev
+          fi
+          if ! [[ "$version" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)(-[0-9A-Za-z-]+(\.[0-9A-Za-z-]+)*)?$ ]]; then
+            echo "Not a semantic version: $version" >&2
+            exit 1
+          fi
+          # The binary reports this version, and the updater probes it.
+          perl -0pi -e "s/^version = \"[^\"]*\"/version = \"$version\"/m" Cargo.toml
+          perl -0pi -e "s/(name = \"blazefast\"\nversion = )\"[^\"]*\"/\$1\"$version\"/" Cargo.lock
+          grep -q "^version = \"$version\"" Cargo.toml
+          grep -A1 '^name = "blazefast"$' Cargo.lock | grep -q "\"$version\""
+          {
+            echo "version=$version"
+            echo "tag=$tag"
+            echo "channel=$channel"
+            echo "dmg=blazefast-v$version-macos-universal.dmg"
+          } >> "$GITHUB_OUTPUT"
+          echo "Building $version for $tag"
+
+      - name: Build both architectures
+        run: |
+          cargo build --locked --profile preview \
+            --target aarch64-apple-darwin --target x86_64-apple-darwin
+
+      - name: Universal app
+        env:
+          VERSION: ${{ steps.version.outputs.version }}
+        run: |
+          mkdir -p dist
+          lipo -create \
+            target/aarch64-apple-darwin/preview/blazefast \
+            target/x86_64-apple-darwin/preview/blazefast \
+            -output dist/blazefast
+          bash packaging/macos/bundle.sh dist/blazefast dist/BlazeFast.app "$VERSION"
+          lipo dist/BlazeFast.app/Contents/MacOS/blazefast -verify_arch x86_64 arm64
+          reported="$(dist/BlazeFast.app/Contents/MacOS/blazefast --version)"
+          if [ "$reported" != "blazefast $VERSION" ]; then
+            echo "The app reports '$reported', not 'blazefast $VERSION'" >&2
+            exit 1
+          fi
+
+      # The designated requirement names the certificate rather than a code
+      # hash, so Keychain grants made to one build hold for the next. The
+      # certificate has no organizational unit, so the app has no Team ID
+      # and the updater does not ask Gatekeeper to approve the update.
+      - name: Sign
+        env:
+          P12: ${{ secrets.BLAZEFAST_CODESIGN_P12 }}
+          P12_PASSWORD: ${{ secrets.BLAZEFAST_CODESIGN_P12_PASSWORD }}
+        run: |
+          if [ -z "$P12" ] || [ -z "$P12_PASSWORD" ]; then
+            echo "The code signing secrets are missing" >&2
+            exit 1
+          fi
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          keychain_password="$(openssl rand -hex 24)"
+          ( umask 077; printf '%s' "$P12" | base64 --decode > "$RUNNER_TEMP/signing.p12" )
+          security create-keychain -p "$keychain_password" "$keychain"
+          security set-keychain-settings -lut 3600 "$keychain"
+          security unlock-keychain -p "$keychain_password" "$keychain"
+          security import "$RUNNER_TEMP/signing.p12" -k "$keychain" -P "$P12_PASSWORD" \
+            -T /usr/bin/codesign >/dev/null
+          rm -f "$RUNNER_TEMP/signing.p12"
+          security set-key-partition-list -S apple-tool:,apple:,codesign: -s \
+            -k "$keychain_password" "$keychain" >/dev/null
+          # codesign finds an untrusted self-signed identity only through
+          # the search list, even with --keychain.
+          security list-keychains -d user -s "$keychain" \
+            $(security list-keychains -d user | tr -d '"')
+          identity="$(security find-identity -p codesigning "$keychain" \
+            | awk '/"BlazeFast Development"/ { print $2; exit }')"
+          if [ -z "$identity" ]; then
+            echo "The BlazeFast Development identity is not in the keychain" >&2
+            exit 1
+          fi
+          codesign --force --timestamp=none \
+            --entitlements packaging/macos/entitlements.plist \
+            --keychain "$keychain" --sign "$identity" dist/BlazeFast.app
+
+      - name: Check the signature
+        run: |
+          app=dist/BlazeFast.app
+          codesign --verify --strict --deep --verbose=2 "$app"
+          requirement="$(codesign -d -r - "$app" 2>&1 | sed -n 's/^designated => //p')"
+          details="$(codesign -d --verbose=4 "$app" 2>&1)"
+          echo "Designated requirement: $requirement"
+          echo "$details" | grep -E '^(Identifier|Authority|TeamIdentifier|Signature)='
+          case "$requirement" in
+            *'identifier "io.github.siddnikh.blazefast"'*'certificate leaf = H"'*) ;;
+            *) echo "The designated requirement is not certificate-based" >&2; exit 1 ;;
+          esac
+          case "$requirement" in
+            *cdhash*) echo "The designated requirement names a code hash" >&2; exit 1 ;;
+          esac
+          echo "$details" | grep -qx 'Authority=BlazeFast Development'
+          echo "$details" | grep -qx 'TeamIdentifier=not set'
+          codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
+          plutil -extract com.apple.security.device.audio-input raw "$RUNNER_TEMP/entitlements.plist" | grep -qx true
+          plutil -extract com.apple.security.device.camera raw "$RUNNER_TEMP/entitlements.plist" | grep -qx true
+          {
+            echo "### Code signature"
+            echo
+            echo '```'
+            echo "designated => $requirement"
+            echo "$details" | grep -E '^(Authority|TeamIdentifier)='
+            echo '```'
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Remove the signing keychain
+        if: always()
+        run: |
+          keychain="$RUNNER_TEMP/signing.keychain-db"
+          if [ -e "$keychain" ]; then
+            security delete-keychain "$keychain"
+          fi
+          rm -f "$RUNNER_TEMP/signing.p12"
+
+      - name: Disk image
+        env:
+          DMG: ${{ steps.version.outputs.dmg }}
+        run: |
+          python3 -m venv "$RUNNER_TEMP/venv"
+          "$RUNNER_TEMP/venv/bin/pip" install --quiet dmgbuild Pillow
+          "$RUNNER_TEMP/venv/bin/python" packaging/macos/dmg.py --name BlazeFast \
+            dist/BlazeFast.app "dist/$DMG"
+          # The image carries the signed app, unchanged.
+          mount="$RUNNER_TEMP/mount"
+          mkdir -p "$mount"
+          hdiutil attach "dist/$DMG" -readonly -nobrowse -mountpoint "$mount" >/dev/null
+          codesign --verify --strict --deep "$mount/BlazeFast.app"
+          codesign -d -r - "$mount/BlazeFast.app" 2>&1 | grep -q 'certificate leaf = H"'
+          hdiutil detach "$mount" >/dev/null
+
+      # checksums.txt.sig is a raw Ed25519 signature over checksums.txt, as
+      # fastframe-update verifies it against assets/update-public-key.hex.
+      - name: Update signature
+        env:
+          DMG: ${{ steps.version.outputs.dmg }}
+          UPDATE_KEY: ${{ secrets.BLAZEFAST_UPDATE_SIGNING_KEY }}
+        run: |
+          if [ -z "$UPDATE_KEY" ]; then
+            echo "The update signing secret is missing" >&2
+            exit 1
+          fi
+          openssl="$(brew --prefix openssl@3)/bin/openssl"
+          "$openssl" version
+          cd dist
+          shasum -a 256 "$DMG" > checksums.txt
+          key="$RUNNER_TEMP/update-key.pem"
+          ( umask 077; printf '%s\n' "$UPDATE_KEY" > "$key" )
+          "$openssl" pkeyutl -sign -rawin -inkey "$key" -in checksums.txt -out checksums.txt.sig
+          rm -f "$key"
+          test "$(wc -c < checksums.txt.sig | tr -d ' ')" = 64
+          # Checked against the key the app embeds, not one derived from the
+          # secret, so a mismatched secret fails here instead of in the app.
+          { printf '302a300506032b6570032100'; tr -d '[:space:]' < ../assets/update-public-key.hex; } \
+            | xxd -r -p > "$RUNNER_TEMP/update-public-key.der"
+          "$openssl" pkeyutl -verify -pubin -keyform DER -inkey "$RUNNER_TEMP/update-public-key.der" \
+            -rawin -in checksums.txt -sigfile checksums.txt.sig
+          cat checksums.txt
+
+      # Drafts are invisible to the updater, so a release only appears once
+      # its disk image, checksums and signature are all uploaded.
+      - name: Prerelease
+        env:
+          GH_TOKEN: ${{ github.token }}
+          VERSION: ${{ steps.version.outputs.version }}
+          TAG: ${{ steps.version.outputs.tag }}
+          CHANNEL: ${{ steps.version.outputs.channel }}
+          DMG: ${{ steps.version.outputs.dmg }}
+        run: |
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            if [ "$CHANNEL" = dev ]; then
+              gh release delete "$TAG" --yes --cleanup-tag
+            else
+              gh release delete "$TAG" --yes
+            fi
+          fi
+          short="${GITHUB_SHA:0:7}"
+          shots="https://github.com/$GITHUB_REPOSITORY/tree/screenshots/$GITHUB_SHA"
+          cat > "$RUNNER_TEMP/notes.md" <<EOF
+          BlazeFast $VERSION, built from $short ($GITHUB_REF_NAME). Universal: runs natively on Apple silicon and Intel Macs.
+
+          Signed with the self-signed BlazeFast Development certificate, not by Apple. The first time, macOS blocks the launch: open System Settings > Privacy & Security and click Open Anyway. Development builds update themselves to newer development builds from Settings, keeping your linked account, chats and Keychain access.
+
+          Screenshots of this commit: $shots
+          EOF
+          gh release create "$TAG" --draft --prerelease --target "$GITHUB_SHA" \
+            --title "BlazeFast $VERSION" --notes-file "$RUNNER_TEMP/notes.md"
+          gh release upload "$TAG" "dist/$DMG" dist/checksums.txt dist/checksums.txt.sig
+          gh release edit "$TAG" --draft=false
+          gh release view "$TAG" --json url,assets \
+            --jq '"Published " + .url + "\n" + ([.assets[].name] | join("\n"))'
+          echo "Published [$TAG]($(gh release view "$TAG" --json url --jq .url))" >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Prune old development builds
+        if: steps.version.outputs.channel == 'dev'
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release list --limit 200 --json tagName,createdAt \
+            --jq '[.[] | select(.tagName | test("^v[0-9]+\\.[0-9]+\\.[0-9]+-dev\\.[0-9]+$"))]
+                  | sort_by(.createdAt) | reverse | .[(env.KEEP_DEV_RELEASES | tonumber):][]
+                  | .tagName' \
+            | while read -r tag; do
+                echo "Deleting $tag"
+                gh release delete "$tag" --yes --cleanup-tag
+              done
