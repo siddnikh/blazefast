@@ -241,6 +241,11 @@ fn identity_for(kind: DatabaseKind, parent: &Path) -> Result<String> {
     ))
 }
 
+/// The OS keyring, for ZapFast's other secrets.
+pub fn credential_store() -> Result<std::sync::Arc<dyn CredentialStoreApi>> {
+    platform_store()
+}
+
 fn platform_store() -> Result<std::sync::Arc<dyn CredentialStoreApi>> {
     #[cfg(target_os = "linux")]
     let store = zbus_secret_service_keyring_store::Store::new();

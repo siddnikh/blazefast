@@ -912,8 +912,108 @@ fn sections(app: &App) -> Vec<Section> {
         system,
         account_section,
         files,
+        agent_section(app),
         about_section,
     ]
+}
+
+/// The MCP server: on or off, where it listens, and the command that
+/// connects an agent to it.
+fn agent_section(app: &App) -> Section {
+    let locale = app.locale;
+    let palette = app.palette;
+    let mut agents = Section::new(translated(locale, "AI agents"));
+    agents.toggle(
+        translated(locale, "MCP server"),
+        translated(
+            locale,
+            "Lets AI agents you connect see your chat list and read the chats you allow, and propose replies you approve. It listens on this computer only, and pauses while ZapFast is locked.",
+        ),
+        |settings| &mut settings.mcp.enabled,
+    );
+    agents.row(
+        translated(locale, "Port"),
+        translated(locale, "On 127.0.0.1."),
+        move |ui, app| {
+            let id = egui::Id::unique("settings-mcp-port-draft");
+            let mut draft = ui
+                .data(|data| data.get_temp::<String>(id))
+                .unwrap_or_else(|| app.settings.mcp.port.to_string());
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut draft)
+                    .font(theme::regular(13.0))
+                    .text_color(palette.text)
+                    .desired_width(80.0),
+            );
+            if response.lost_focus() {
+                if let Ok(port) = draft.trim().parse::<u16>()
+                    && port != 0
+                    && port != app.settings.mcp.port
+                {
+                    app.settings.mcp.port = port;
+                    app.actions.push(Action::SettingsChanged);
+                }
+                ui.data_mut(|data| data.remove::<String>(id));
+            } else if response.has_focus() {
+                ui.data_mut(|data| data.insert_temp(id, draft));
+            }
+        },
+    );
+    agents.row(
+        translated(locale, "Tailnet name"),
+        translated(
+            locale,
+            "The name tailscale serve answers on, such as mini.example.ts.net. Requests for other names are refused.",
+        ),
+        move |ui, app| {
+            let id = egui::Id::unique("settings-mcp-host-draft");
+            let mut draft = ui
+                .data(|data| data.get_temp::<String>(id))
+                .unwrap_or_else(|| app.settings.mcp.allowed_host.clone().unwrap_or_default());
+            let response = ui.add(
+                egui::TextEdit::singleline(&mut draft)
+                    .hint_text("mini.example.ts.net")
+                    .font(theme::regular(13.0))
+                    .text_color(palette.text)
+                    .desired_width(220.0),
+            );
+            if response.lost_focus() {
+                let host = Some(draft.trim().to_owned()).filter(|host| !host.is_empty());
+                if host != app.settings.mcp.allowed_host {
+                    app.settings.mcp.allowed_host = host;
+                    app.actions.push(Action::SettingsChanged);
+                }
+                ui.data_mut(|data| data.remove::<String>(id));
+            } else if response.has_focus() {
+                ui.data_mut(|data| data.insert_temp(id, draft));
+            }
+        },
+    );
+    if app.settings.mcp.enabled {
+        let status = match &app.mcp.status {
+            crate::mcp::Status::Running(port) => {
+                let text = translated(locale, "Listening on port {port}.");
+                Text {
+                    shown: text.shown.replace("{port}", &port.to_string()).into(),
+                    source: text.source.replace("{port}", &port.to_string()).into(),
+                }
+            }
+            crate::mcp::Status::Failed(reason) => reason.clone().into(),
+            crate::mcp::Status::Off => translated(locale, "Starting…"),
+        };
+        agents.row(
+            translated(locale, "Connect an agent"),
+            status,
+            move |ui, app| {
+                let label = crate::i18n::gettext(app.locale, "Copy setup command");
+                if theme::soft_button(ui, &palette, Some(Icon::Copy), &label, false).clicked() {
+                    app.actions
+                        .push(Action::Agent(crate::mcp::AgentAction::CopySetup));
+                }
+            },
+        );
+    }
+    agents
 }
 
 /// The app lock: a password, how long ZapFast may go unused, and the form

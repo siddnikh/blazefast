@@ -941,6 +941,8 @@ pub struct App {
     login_item: crate::autostart::LoginItem,
     /// Cross-thread window repaint handle.
     waker: Waker,
+    /// The MCP server for AI agents, and what it shares with the window.
+    pub mcp: crate::mcp::Hub,
     tray: Option<fastframe_tray::Tray>,
     /// Whether this run may have a tray item at all (`AppOptions::tray`).
     tray_allowed: bool,
@@ -1369,12 +1371,15 @@ fn tray_config(lockable: bool) -> fastframe_tray::Config {
         // The icon changes with the unread count, which a host that has the
         // installed icon's name would draw instead.
         themed_icon: false,
-        menu: vec![
+        menu: [
             MenuItem::action(TRAY_SHOW, "Show or hide ZapFast"),
             MenuItem::action(TRAY_LOCK, "Lock ZapFast").visible(lockable),
             MenuItem::Separator,
-            MenuItem::action(TRAY_QUIT, "Quit"),
-        ],
+        ]
+        .into_iter()
+        .chain(crate::mcp::tray::entries())
+        .chain([MenuItem::action(TRAY_QUIT, "Quit")])
+        .collect(),
     }
 }
 
@@ -1831,6 +1836,10 @@ impl App {
             call_member_textures: HashMap::new(),
             start_with_system: None,
             login_item: Default::default(),
+            mcp: {
+                let waker = waker.clone();
+                crate::mcp::Hub::new(move || waker.wake())
+            },
             waker,
             tray: None,
             tray_allowed: false,
@@ -2199,6 +2208,8 @@ impl App {
         self.accounts[index].backend.shutdown();
         // The backend ends its call on the way out; the surface goes with it.
         let removed = self.accounts[index].id.clone();
+        // Its archive connection closes before its folders go.
+        self.mcp.forget_account(&removed);
         self.forget_call_of(&removed);
         let dirs = self.accounts[index].dirs.clone();
         // A key outlives its database only by mistake: forget it once the
@@ -2502,6 +2513,11 @@ impl App {
             return;
         };
         for event in events {
+            if let fastframe_tray::Event::Menu(id) = event
+                && self.agent_tray_click(id)
+            {
+                continue;
+            }
             let action = if TRAY_CLICK_TOGGLES && event == fastframe_tray::Event::Show {
                 self.tray_click(Instant::now())
             } else {
@@ -2554,7 +2570,8 @@ impl App {
         if self.tray_failed
             || !wants_tray_item(
                 self.tray_allowed,
-                self.settings.keep_running_in_background,
+                // Agents' requests are answered from the item.
+                self.settings.keep_running_in_background || self.settings.mcp.enabled,
                 self.tray.is_some(),
             )
         {
@@ -2566,6 +2583,7 @@ impl App {
         // No session bus, say: asked again only if the setting is turned
         // back on, not on every frame.
         self.tray_failed = self.tray.is_none();
+        self.mcp.slots.forget_shown();
         self.tray_badge = 0;
         self.tray_colour_checked = None;
     }
@@ -2692,6 +2710,14 @@ impl App {
                 .unwrap_or_else(|p| p.into_inner()),
         );
         for target in opened {
+            if target.chat == crate::mcp::AGENT_TARGET {
+                if !self.app_lock.is_locked() {
+                    self.actions
+                        .push(Action::Agent(crate::mcp::AgentAction::Review));
+                }
+                self.actions.push(Action::ShowWindow);
+                continue;
+            }
             // Behind the app lock nothing changes yet: the message, with its
             // account, opens once unlocked.
             if self.app_lock.is_locked() {
@@ -3890,6 +3916,9 @@ impl App {
                     removed.push(index);
                     continue;
                 }
+                let Some(event) = self.mcp.observe(&origin, event) else {
+                    continue;
+                };
                 self.events_hidden = !live;
                 self.apply_backend_event(event, live);
                 self.events_hidden = false;
@@ -5213,6 +5242,7 @@ impl App {
                 self.apply_backend_event(Event::Error(error), live);
             }
             Event::AccountRemoved => {}
+            // `crate::mcp::Hub::observe` takes these first.
             Event::AgentAccess(_) | Event::AgentReady(_) => {}
             Event::ArchiveFailed { archived, failure } => {
                 use crate::backend::ArchiveFailure;
@@ -10185,6 +10215,7 @@ impl App {
                 self.backend.send(Command::Unlink);
             }
             Action::LockApp => self.lock_app(),
+            Action::Agent(action) => self.apply_agent(action),
             Action::UnlockApp => {
                 if let Some(stored) = self.settings.app_lock_hash.clone() {
                     let waker = self.waker.clone();
@@ -10721,6 +10752,7 @@ impl App {
         self.tick_video(ctx);
         self.apply_actions(ctx);
         self.sync_chat_export_permission();
+        self.sync_mcp();
         self.sync_prefetch();
         self.hold_media();
         self.follow_receipts();
@@ -12117,6 +12149,7 @@ impl App {
 
     pub fn shutdown(&mut self) {
         self.call_tones.set(None);
+        self.mcp.stop();
         self.save_state();
         self.flush_open_draft();
         self.recording = None;
@@ -12695,6 +12728,7 @@ fn notification_eligible(chat: &Chat, now: i64, message_at: i64) -> bool {
 }
 
 mod calls;
+mod mcp;
 pub use calls::CallPerson;
 
 /// The character ranges of `text` to wrap in `format`'s markers for a
@@ -19289,16 +19323,16 @@ mod tests {
             Some(Action::LockApp)
         ));
         for lockable in [false, true] {
-            assert_eq!(
-                super::tray_config(lockable).menu,
-                [
-                    fastframe_tray::MenuItem::action(super::TRAY_SHOW, "Show or hide ZapFast"),
-                    fastframe_tray::MenuItem::action(super::TRAY_LOCK, "Lock ZapFast")
-                        .visible(lockable),
-                    fastframe_tray::MenuItem::Separator,
-                    fastframe_tray::MenuItem::action(super::TRAY_QUIT, "Quit"),
-                ]
-            );
+            let mut menu = vec![
+                fastframe_tray::MenuItem::action(super::TRAY_SHOW, "Show or hide ZapFast"),
+                fastframe_tray::MenuItem::action(super::TRAY_LOCK, "Lock ZapFast")
+                    .visible(lockable),
+                fastframe_tray::MenuItem::Separator,
+            ];
+            // The agents' entries, hidden until the MCP server needs them.
+            menu.extend(crate::mcp::tray::entries());
+            menu.push(fastframe_tray::MenuItem::action(super::TRAY_QUIT, "Quit"));
+            assert_eq!(super::tray_config(lockable).menu, menu);
         }
     }
 

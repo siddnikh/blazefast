@@ -549,6 +549,8 @@ pub struct Settings {
     pub window_y: Option<f32>,
     /// Whether the window was maximized when it last closed.
     pub window_maximized: bool,
+    /// The MCP server for AI agents, off unless the owner turns it on.
+    pub mcp: crate::mcp::McpSettings,
 }
 
 impl Default for Settings {
@@ -606,6 +608,7 @@ impl Default for Settings {
             window_x: None,
             window_y: None,
             window_maximized: false,
+            mcp: crate::mcp::McpSettings::default(),
         }
     }
 }

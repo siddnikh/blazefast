@@ -2580,6 +2580,8 @@ pub enum Dialog {
         token: String,
         video: bool,
     },
+    /// AI agents' replies and read requests waiting for the owner.
+    AgentRequests,
 }
 
 /// One recipient's receipts for one of our group messages.
@@ -3432,6 +3434,9 @@ pub enum Action {
     /// Sets aside an archive whose key is gone and links again.
     StartOverArchive,
     Quit,
+    /// The owner's choice about what AI agents may do, from the window or
+    /// the menu-bar item.
+    Agent(crate::mcp::AgentAction),
     /// Shows the window, creating it when running headless.
     ShowWindow,
     /// Closes the window while keeping the app in the tray.
