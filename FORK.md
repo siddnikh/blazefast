@@ -37,6 +37,16 @@ still describes everything else.
 - **ZapFast does not nap while hidden.** With no window, macOS's App Nap
   would slow its timers and its connection. ZapFast holds an activity
   against App Nap while its window is closed; the Mac can still sleep.
+- **A hidden ZapFast sleeps until something happens.** Upstream's loop
+  without a window woke every 150 ms. This fork builds against
+  `github.com/siddnikh/fastframe` (upstream fastframe plus a tray idle that
+  other threads can end), and with its window closed ZapFast sleeps until a
+  message, a tray or menu click, a notification click, another launch, or
+  its next deadline (the app lock's timeout, a settings save, a fading
+  notice, someone's typing indicator running out, the daily update check
+  when it is on). It keeps the 150 ms tick only while a call, playback, a
+  recording, a video or a download is under way, and wakes at least once a
+  minute regardless.
 - **A LaunchAgent and a setup script** for running unattended, below.
 
 ## Mac mini setup

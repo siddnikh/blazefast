@@ -435,7 +435,7 @@ fn run() -> eframe::Result<()> {
     );
     fastframe_shell::Shell::new(app, &waker)
         .start_hidden(start_hidden)
-        .idle(fastframe_tray::idle)
+        .interruptible_idle(fastframe_tray::idle, fastframe_tray::interrupt_idle)
         .run(|lease| {
             let receipt = update_receipt.take();
             // The latest geometry lives in the app waiting in the shell, so

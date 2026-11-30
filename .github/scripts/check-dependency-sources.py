@@ -2,8 +2,9 @@
 """Fails when a dependency comes from a source the maintainer has not approved.
 
 Crates come from crates.io. A git dependency or a [patch] entry may only name
-a repository under https://github.com/crmne/ or the explicitly approved upstream
-https://github.com/oxidezap/whatsapp-rust. Adding or changing one still needs the
+a repository under https://github.com/crmne/, the explicitly approved upstream
+https://github.com/oxidezap/whatsapp-rust, or this fork's fastframe,
+https://github.com/siddnikh/fastframe. Adding or changing one still needs the
 maintainer's approval (CONTRIBUTING.md, "Design principles"). This reads every
 tracked Cargo.toml, Cargo.lock and .cargo/config.toml.
 """
@@ -19,18 +20,20 @@ CRATES_IO = {
     "registry+https://github.com/rust-lang/crates.io-index",
     "sparse+https://index.crates.io/",
 }
+APPROVED_REPOSITORIES = (["oxidezap", "whatsapp-rust"], ["siddnikh", "fastframe"])
 MANIFESTS = ("/Cargo.toml", "/Cargo.lock", "/.cargo/config.toml", "/.cargo/config")
 
 
 def allowed_git_source(url):
-    """True for maintainer repositories and the approved WhatsApp upstream."""
+    """True for maintainer repositories, the approved WhatsApp upstream and
+    this fork's fastframe."""
     parts = urlsplit(url)
     segments = parts.path.strip("/").removesuffix(".git").split("/")
     return (
         parts.scheme == "https"
         and parts.netloc == "github.com"
         and len(segments) == 2
-        and (segments[0] == "crmne" or segments == ["oxidezap", "whatsapp-rust"])
+        and (segments[0] == "crmne" or segments in APPROVED_REPOSITORIES)
         and segments[1] not in ("", ".", "..")
         and "%" not in parts.path
     )
@@ -94,7 +97,8 @@ def main():
     if found:
         print(
             "Dependencies come from crates.io, repositories under https://github.com/crmne/, "
-            "or the approved upstream https://github.com/oxidezap/whatsapp-rust. "
+            "the approved upstream https://github.com/oxidezap/whatsapp-rust, "
+            "or this fork's https://github.com/siddnikh/fastframe. "
             "Send a dependency fix upstream and ask the maintainer to carry it; see CONTRIBUTING.md, Design principles."
         )
     return 1 if found else 0

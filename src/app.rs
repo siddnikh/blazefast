@@ -1280,7 +1280,7 @@ impl fastframe_shell::Resident for App {
         } else if self.wants_show {
             fastframe_shell::Headless::Show
         } else {
-            fastframe_shell::Headless::Wait
+            self.headless_wait(Instant::now())
         }
     }
 
@@ -1395,6 +1395,23 @@ fn closing_keeps_running(dock: bool, tray_shown: bool, keep_running: bool) -> bo
 
 /// How often the panel's light or dark style is read again.
 const TRAY_COLOUR_EVERY: Duration = Duration::from_secs(3);
+
+/// Whether reading the panel's style again can find a change nothing woke
+/// the app for. Windows keeps the taskbar's in the registry; Linux's portal
+/// reader wakes the app on a change, and the macOS menu bar recolours the
+/// icon by itself.
+const TRAY_COLOUR_POLLED: bool = cfg!(windows);
+
+/// The longest a hidden ZapFast sleeps with nothing due. Every deadline is
+/// counted in [`App::next_headless_deadline`]; this only bounds a missed one.
+const HEADLESS_LONGEST_WAIT: Duration = Duration::from_secs(60);
+
+/// Changed settings are saved once this long has passed since the last save.
+const SETTINGS_SAVE_DELAY: Duration = Duration::from_secs(2);
+
+/// Past a deadline that is checked with `>` rather than `>=`, so the tick
+/// that wakes for it finds it passed.
+const PAST: Duration = Duration::from_millis(1);
 
 /// The tray icon's colour on a panel that is dark or light. An unknown panel
 /// keeps the app's own full-colour icon, which reads on either; so does the
@@ -2349,6 +2366,108 @@ impl App {
             return true;
         }
         self.tray.is_some()
+    }
+
+    /// What a tick with no window asks the shell for: the regular tick while
+    /// something moves on by itself, otherwise sleep until the next deadline
+    /// or until something wakes the app.
+    fn headless_wait(&self, now: Instant) -> fastframe_shell::Headless {
+        if self.headless_busy() {
+            return fastframe_shell::Headless::Wait;
+        }
+        match self.next_headless_deadline(now) {
+            // A deadline this tick left behind would otherwise spin.
+            Some(due) if due.is_zero() => fastframe_shell::Headless::Wait,
+            due => fastframe_shell::Headless::WaitFor(
+                due.map_or(HEADLESS_LONGEST_WAIT, |due| due.min(HEADLESS_LONGEST_WAIT)),
+            ),
+        }
+    }
+
+    /// Whether something with no single deadline is under way: a call in any
+    /// phase, sound playing or being recorded, a video playing, a download,
+    /// or a hidden start waiting for a panel to show the tray item.
+    fn headless_busy(&self) -> bool {
+        self.call.is_some()
+            || self.call_surface_until.is_some()
+            || self.player.is_playing()
+            || self.recording.is_some()
+            || self.video.is_active()
+            || matches!(
+                self.update_download,
+                crate::updates::DownloadState::Downloading { .. }
+            )
+            || self
+                .accounts
+                .iter()
+                .any(|account| !account.download_progress.is_empty())
+            || self.tray_wait.is_some()
+    }
+
+    /// How long until the earliest thing a headless tick does on time: the
+    /// same checks as [`Self::background_frame`] and what it calls, under
+    /// the same conditions, so a state they leave alone adds no deadline.
+    fn next_headless_deadline(&self, now: Instant) -> Option<Duration> {
+        let left = |at: Instant| at.saturating_duration_since(now);
+        let mut deadlines: Vec<Duration> = Vec::new();
+        if self.settings.app_lock_hash.is_some() && !self.app_lock.is_locked() {
+            deadlines.push(
+                self.app_lock
+                    .idle_left(self.settings.app_lock_after.duration()),
+            );
+        }
+        deadlines.extend(self.tray_wait.map(left));
+        if TRAY_COLOUR_POLLED && self.has_tray() {
+            deadlines.push(
+                self.tray_colour_checked
+                    .map_or(Duration::ZERO, |checked| left(checked + TRAY_COLOUR_EVERY)),
+            );
+        }
+        if self.settings_dirty {
+            deadlines.push(left(self.last_settings_save + SETTINGS_SAVE_DELAY + PAST));
+        }
+        if self.settings.check_for_updates && !self.backend.is_offline() {
+            deadlines.push(self.last_update_check.map_or(Duration::ZERO, |checked| {
+                left(checked + crate::updates::CHECK_INTERVAL)
+            }));
+        }
+        deadlines.extend(self.search_due.map(left));
+        if self.composing
+            && self.open_chat.is_some()
+            && let Some(last) = self.last_keystroke
+        {
+            deadlines.push(left(last + COMPOSING_TIMEOUT + PAST));
+        }
+        deadlines.extend(
+            self.typing
+                .values()
+                .flatten()
+                .map(|(_, _, since)| left(*since + TYPING_TIMEOUT)),
+        );
+        deadlines.extend(
+            self.toasts
+                .iter()
+                .filter(|toast| toast.kind != ToastKind::Error)
+                .map(|toast| left(toast.created + INFO_TOAST_LIFETIME)),
+        );
+        if let Some((_, _, since)) = &self.voice_wanted
+            && now < *since + VOICE_FETCH_HOLD
+        {
+            deadlines.push(left(*since + VOICE_FETCH_HOLD));
+        }
+        let stamp = crate::util::now();
+        deadlines.extend(
+            self.chat_pins
+                .iter()
+                .flat_map(|(chat, rows)| {
+                    let pinned = self.pins.get(chat);
+                    rows.iter().filter(move |row| {
+                        row.expires_at > stamp && pinned.is_some_and(|ids| ids.contains(&row.id))
+                    })
+                })
+                .map(|row| Duration::from_secs((row.expires_at - stamp).unsigned_abs())),
+        );
+        deadlines.into_iter().min()
     }
 
     /// Ends a hidden start's wait for a panel: a panel showing the tray item
@@ -7094,7 +7213,7 @@ impl App {
             self.backend.send(Command::CheckForUpdates);
         }
         self.maybe_download_update();
-        if self.settings_dirty && self.last_settings_save.elapsed() > Duration::from_secs(2) {
+        if self.settings_dirty && self.last_settings_save.elapsed() > SETTINGS_SAVE_DELAY {
             self.save_settings();
         }
         // The chat list's search scans the archive once the reader stops
@@ -10588,8 +10707,11 @@ impl App {
         self.handle_notification_opens();
         // Before this frame's pages: a reader who moved on ends the wait.
         self.end_pending_follow(ctx);
-        self.handle_events();
+        // Before the events: while hidden, only a notification they raise
+        // reads a remembered picture, and the check runs on that tick rather
+        // than on a timer of its own.
         self.forget_vanished_pictures(Instant::now());
+        self.handle_events();
         for uri in std::mem::take(&mut self.stale_images) {
             crate::image_cache::forget(ctx, &uri);
         }
@@ -18228,7 +18350,10 @@ mod tests {
         Resident::window_gone(&mut app);
         assert!(!app.hide_intent && !app.wants_show);
         let ctx = egui::Context::default();
-        assert_eq!(app.headless_frame(&ctx), Headless::Wait);
+        assert_eq!(
+            app.headless_frame(&ctx),
+            Headless::WaitFor(HEADLESS_LONGEST_WAIT)
+        );
         app.wants_show = true;
         assert_eq!(app.headless_frame(&ctx), Headless::Show);
         app.quit_requested = true;
@@ -21048,6 +21173,229 @@ mod tests {
         let kept = &app.conversations[open].messages;
         assert_eq!(kept.len(), RESIDENT_ROWS);
         assert_eq!(kept.last().unwrap().id, "m399");
+    }
+
+    /// A hidden app with nothing due, asked at `now`.
+    fn idle_app() -> (App, Instant) {
+        let mut app = app();
+        let (backend, _commands) = Backend::recording();
+        app.backend = backend;
+        app.window_gone();
+        (app, Instant::now())
+    }
+
+    fn waits_for(app: &App, now: Instant) -> Duration {
+        match app.headless_wait(now) {
+            fastframe_shell::Headless::WaitFor(wait) => wait,
+            other => panic!("expected a wait for a deadline, got {other:?}"),
+        }
+    }
+
+    #[test]
+    fn an_idle_hidden_app_sleeps_for_the_longest_wait() {
+        let (app, now) = idle_app();
+        assert_eq!(app.next_headless_deadline(now), None);
+        assert!(!app.headless_busy());
+        assert_eq!(
+            app.headless_wait(now),
+            fastframe_shell::Headless::WaitFor(Duration::from_secs(60))
+        );
+    }
+
+    #[test]
+    fn a_hidden_frame_with_nothing_due_waits_for_the_longest_wait() {
+        let (mut app, _) = idle_app();
+        let ctx = egui::Context::default();
+        let headless = fastframe_shell::Resident::headless_frame(&mut app, &ctx);
+        assert_eq!(
+            headless,
+            fastframe_shell::Headless::WaitFor(HEADLESS_LONGEST_WAIT)
+        );
+    }
+
+    #[test]
+    fn the_app_lock_is_due_when_its_idle_time_runs_out() {
+        let (mut app, now) = idle_app();
+        app.settings.app_lock_hash = Some("verifier".into());
+        app.settings.app_lock_after = crate::settings::AutoLock::OneMinute;
+        app.app_lock.note_input();
+        let due = app.next_headless_deadline(now).unwrap();
+        assert!(
+            due <= Duration::from_secs(60) && due > Duration::from_secs(55),
+            "{due:?}"
+        );
+        app.app_lock.lock();
+        assert_eq!(
+            app.next_headless_deadline(now),
+            None,
+            "a locked app has nothing to lock"
+        );
+    }
+
+    #[test]
+    fn the_tray_wait_ticks_and_is_due_at_its_end() {
+        let (mut app, now) = idle_app();
+        app.tray_wait = Some(now + Duration::from_secs(20));
+        assert_eq!(
+            app.next_headless_deadline(now),
+            Some(Duration::from_secs(20))
+        );
+        assert_eq!(app.headless_wait(now), fastframe_shell::Headless::Wait);
+    }
+
+    #[test]
+    fn changed_settings_are_due_just_after_the_save_delay() {
+        let (mut app, now) = idle_app();
+        app.last_settings_save = now;
+        app.settings_dirty = true;
+        assert_eq!(waits_for(&app, now), SETTINGS_SAVE_DELAY + PAST);
+    }
+
+    #[test]
+    fn the_daily_update_check_is_due_only_when_checks_are_on() {
+        let (mut app, now) = idle_app();
+        app.last_update_check = Some(now - Duration::from_secs(3600));
+        assert_eq!(app.next_headless_deadline(now), None);
+        app.settings.check_for_updates = true;
+        assert_eq!(
+            app.next_headless_deadline(now),
+            Some(crate::updates::CHECK_INTERVAL - Duration::from_secs(3600))
+        );
+    }
+
+    #[test]
+    fn a_pending_search_is_due_when_it_was_asked_for() {
+        let (mut app, now) = idle_app();
+        app.search_due = Some(now + Duration::from_millis(250));
+        assert_eq!(waits_for(&app, now), Duration::from_millis(250));
+        app.search_due = Some(now - Duration::from_millis(1));
+        assert_eq!(
+            app.headless_wait(now),
+            fastframe_shell::Headless::Wait,
+            "a deadline already passed is ticked, never waited on at zero"
+        );
+    }
+
+    #[test]
+    fn composing_ends_just_after_its_timeout_in_the_open_chat() {
+        let (mut app, now) = idle_app();
+        app.composing = true;
+        app.last_keystroke = Some(now);
+        assert_eq!(
+            app.next_headless_deadline(now),
+            None,
+            "the tick needs an open chat"
+        );
+        app.open_chat = Some("1@s.whatsapp.net".into());
+        assert_eq!(waits_for(&app, now), COMPOSING_TIMEOUT + PAST);
+    }
+
+    #[test]
+    fn someone_typing_is_forgotten_after_the_typing_timeout() {
+        let (mut app, now) = idle_app();
+        app.typing.insert(
+            "1@s.whatsapp.net".into(),
+            vec![(
+                "2@s.whatsapp.net".into(),
+                crate::model::ChatActivity::Typing,
+                now - Duration::from_secs(2),
+            )],
+        );
+        assert_eq!(
+            waits_for(&app, now),
+            TYPING_TIMEOUT - Duration::from_secs(2)
+        );
+    }
+
+    #[test]
+    fn an_info_toast_is_due_when_it_fades_and_an_error_never() {
+        let (mut app, now) = idle_app();
+        app.toasts.push(Toast {
+            message: "Error".into(),
+            kind: ToastKind::Error,
+            created: now,
+        });
+        assert_eq!(app.next_headless_deadline(now), None);
+        app.toasts.push(Toast {
+            message: "Info".into(),
+            kind: ToastKind::Info,
+            created: now,
+        });
+        assert_eq!(waits_for(&app, now), INFO_TOAST_LIFETIME);
+    }
+
+    #[test]
+    fn the_hold_for_the_next_voice_message_lapses_on_time() {
+        let (mut app, now) = idle_app();
+        let chat: ChatId = "1@s.whatsapp.net".into();
+        app.voice_wanted = Some((chat.clone(), "m2".into(), now - Duration::from_secs(4)));
+        assert_eq!(
+            waits_for(&app, now),
+            VOICE_FETCH_HOLD - Duration::from_secs(4)
+        );
+        app.voice_wanted = Some((chat, "m2".into(), now - VOICE_FETCH_HOLD));
+        assert_eq!(
+            app.next_headless_deadline(now),
+            None,
+            "a lapsed hold is not due again"
+        );
+    }
+
+    #[test]
+    fn a_pin_is_due_when_it_runs_out() {
+        let (mut app, now) = idle_app();
+        let chat: ChatId = "1@s.whatsapp.net".into();
+        let mut row = pinned_row(&chat, "m1");
+        row.expires_at = crate::util::now() + 100;
+        app.chat_pins.insert(chat.clone(), vec![row]);
+        assert_eq!(
+            app.next_headless_deadline(now),
+            None,
+            "only pins on the message count"
+        );
+        app.pins
+            .insert(chat, std::iter::once("m1".to_owned()).collect());
+        let due = app.next_headless_deadline(now).unwrap();
+        assert!(
+            due <= Duration::from_secs(100) && due >= Duration::from_secs(99),
+            "{due:?}"
+        );
+    }
+
+    #[test]
+    fn the_tray_colour_is_read_again_only_where_nothing_reports_it() {
+        let (mut app, now) = idle_app();
+        app.test_tray_shown = Some(true);
+        app.tray_colour_checked = Some(now);
+        assert_eq!(
+            app.next_headless_deadline(now),
+            TRAY_COLOUR_POLLED.then_some(TRAY_COLOUR_EVERY)
+        );
+    }
+
+    #[test]
+    fn calls_downloads_and_playback_keep_the_regular_tick() {
+        let (mut app, now) = idle_app();
+        app.call_surface_until = Some(now + CALL_FAREWELL);
+        assert!(app.headless_busy());
+        app.call_surface_until = None;
+        app.update_download = crate::updates::DownloadState::Downloading {
+            received: 1,
+            total: 2,
+        };
+        assert!(app.headless_busy());
+        app.update_download = crate::updates::DownloadState::Idle;
+        app.download_progress
+            .entry("1@s.whatsapp.net".into())
+            .or_default()
+            .insert("m1".into(), 40);
+        assert_eq!(app.headless_wait(now), fastframe_shell::Headless::Wait);
+        app.download_progress.clear();
+        app.player.hold_paused("m1");
+        assert!(
+            !app.headless_busy(),
+            "a paused clip moves on by itself no more"
+        );
     }
 
     #[test]

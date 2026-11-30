@@ -87,6 +87,34 @@ librespot-core = { git = "https://github.com/crmne/librespot", rev = "23fc42c" }
                 url,
             )
 
+    def test_the_forks_fastframe_passes(self):
+        for url in (
+            "https://github.com/siddnikh/fastframe",
+            "https://github.com/siddnikh/fastframe.git",
+        ):
+            manifest = f'[dependencies]\nfastframe-shell = {{ git = "{url}", rev = "abc" }}\n'
+            lock = LOCK.format(source=f"git+{url}?rev=abc#abc").replace("librespot-core", "fastframe-shell")
+            self.assertEqual(sources.problems({"Cargo.toml": manifest, "Cargo.lock": lock}), [])
+
+    def test_the_fastframe_exception_does_not_allow_the_owners_other_repositories(self):
+        for url in (
+            "https://github.com/siddnikh/other-repository",
+            "https://github.com/siddnikh/fastframe-fork",
+            "https://github.com/siddnikh/fastframe/extra",
+            "https://github.com/siddnikh/%66astframe",
+            "https://github.com/siddnikh/../other-owner/fastframe",
+            "https://github.com/other-owner/fastframe",
+            "https://gitlab.com/siddnikh/fastframe",
+            "http://github.com/siddnikh/fastframe",
+        ):
+            manifest = f'[dependencies]\nfastframe-shell = {{ git = "{url}" }}\n'
+            lock = LOCK.format(source=f"git+{url}?rev=abc#abc").replace("librespot-core", "fastframe-shell")
+            self.assertEqual(
+                flagged(sources.problems({"Cargo.toml": manifest, "Cargo.lock": lock})),
+                ["Cargo.lock", "Cargo.toml"],
+                url,
+            )
+
     def test_lookalike_owners_and_paths_out_of_crmne_fail(self):
         for url in (
             "https://github.com/crmne-fork/librespot",
