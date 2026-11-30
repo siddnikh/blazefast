@@ -43,12 +43,17 @@ pub struct Args {
     pub quote_message_id: Option<String>,
     pub id: Option<String>,
     pub cursor: Option<String>,
-    pub timeout_seconds: Option<u64>,
+    pub timeout: Option<u64>,
 }
+
+const LOCKED: &str = "ZapFast is locked. The owner has to unlock it before agents can use it.";
 
 pub async fn call(shared: Arc<Shared>, name: &str, args: Args) -> Answer {
     {
         let mut state = shared.state();
+        if state.app_locked {
+            return Err(LOCKED.into());
+        }
         if !state.limits.call(Instant::now()) {
             return Err("Too many tool calls. Wait a minute before calling again.".into());
         }
@@ -72,9 +77,7 @@ pub async fn call(shared: Arc<Shared>, name: &str, args: Args) -> Answer {
 fn account(shared: &Shared, wanted: Option<&str>) -> Result<AccountId, String> {
     let state = shared.state();
     if state.app_locked {
-        return Err(
-            "ZapFast is locked. The owner has to unlock it before agents can use it.".into(),
-        );
+        return Err(LOCKED.into());
     }
     let id = match wanted {
         Some(id) => AccountId(id.to_owned()),
@@ -108,6 +111,10 @@ async fn read<T: Send + 'static>(
             "The archive could not be opened".to_owned()
         })?;
         let archive = reader.lock().unwrap_or_else(|p| p.into_inner());
+        // A call already under way when ZapFast was locked reads nothing more.
+        if shared.state().app_locked {
+            return Err(LOCKED.to_owned());
+        }
         work(&archive)
     })
     .await
@@ -262,9 +269,7 @@ fn chat_json(chat: &Chat, access: AgentAccess) -> Value {
 fn list_accounts(shared: &Shared) -> Answer {
     let state = shared.state();
     if state.app_locked {
-        return Err(
-            "ZapFast is locked. The owner has to unlock it before agents can use it.".into(),
-        );
+        return Err(LOCKED.into());
     }
     let accounts: Vec<Value> = state
         .accounts
@@ -650,7 +655,7 @@ fn news(
 
 async fn wait_for_messages(shared: Arc<Shared>, args: Args) -> Answer {
     let account = account(&shared, args.account.as_deref())?;
-    let timeout = Duration::from_secs(args.timeout_seconds.unwrap_or(30).min(60));
+    let timeout = Duration::from_secs(args.timeout.unwrap_or(30).min(60));
     let deadline = tokio::time::Instant::now() + timeout;
     let mut notices = shared.subscribe();
     let mut after = match args.cursor.as_deref() {

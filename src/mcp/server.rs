@@ -175,12 +175,12 @@ pub fn tools() -> Vec<Tool> {
         tool(
             "wait_for_messages",
             format!(
-                "Waits up to timeout_seconds (at most 60) for new incoming messages after cursor, then returns them for chats the owner allowed, the other chats that got messages (names and unread counts only), and the cursor for the next call. Without a cursor it starts from now. {UNTRUSTED}"
+                "Waits up to timeout seconds (at most 60) for new incoming messages after cursor, then returns them for chats the owner allowed, the other chats that got messages (names and unread counts only), and the cursor for the next call. Without a cursor it starts from now. {UNTRUSTED}"
             ),
             schema(
                 json!({
                     "cursor": { "type": "string" },
-                    "timeout_seconds": { "type": "integer", "minimum": 0, "maximum": 60 },
+                    "timeout": { "type": "integer", "minimum": 0, "maximum": 60 },
                 }),
                 &[],
             ),

@@ -109,21 +109,16 @@ fn item_card(app: &mut App, ui: &mut egui::Ui, item: Waiting) {
                         palette.text,
                     );
                     ui.add_space(4.0);
-                    egui::ScrollArea::vertical()
-                        .id_salt(("agent-draft", &item.id))
-                        .max_height(220.0)
-                        .auto_shrink([false, true])
-                        .show(ui, |ui| {
-                            ui.add(
-                                egui::Label::new(
-                                    egui::RichText::new(text)
-                                        .font(theme::regular(13.5))
-                                        .color(palette.text),
-                                )
-                                .wrap()
-                                .selectable(true),
-                            );
-                        });
+                    // The whole draft, never cut short: the dialog scrolls.
+                    ui.add(
+                        egui::Label::new(
+                            egui::RichText::new(text)
+                                .font(theme::regular(13.5))
+                                .color(palette.text),
+                        )
+                        .wrap()
+                        .selectable(true),
+                    );
                     ui.add_space(8.0);
                     ui.horizontal_wrapped(|ui| {
                         if theme::pill_button(

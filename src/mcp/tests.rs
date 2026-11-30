@@ -196,15 +196,48 @@ async fn the_app_lock_pauses_every_tool() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn locking_zapfast_ends_a_wait_already_under_way() {
+    let fixture = fixture();
+    let first = call(&fixture, "wait_for_messages", json!({ "timeout": 0 }))
+        .await
+        .unwrap();
+    let cursor = first["cursor"].as_str().unwrap().to_owned();
+    let shared = Arc::clone(&fixture.shared);
+    let waiting = tokio::spawn(async move {
+        let args: Args =
+            serde_json::from_value(json!({ "cursor": cursor, "timeout": 10 })).unwrap();
+        tools::call(shared, "wait_for_messages", args).await
+    });
+    tokio::time::sleep(Duration::from_millis(200)).await;
+    fixture.shared.state().app_locked = true;
+    fixture
+        .archive
+        .insert_message(
+            &message(OPEN, "late", crate::util::now(), "while locked"),
+            None,
+        )
+        .unwrap();
+    let answer = tokio::time::timeout(Duration::from_secs(8), waiting)
+        .await
+        .unwrap()
+        .unwrap();
+    let error = answer.unwrap_err();
+    assert!(error.contains("locked"), "{error}");
+    assert!(!error.contains("while locked"));
+    assert!(
+        call(&fixture, "get_reply_status", json!({ "id": "x" }))
+            .await
+            .unwrap_err()
+            .contains("locked")
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
 async fn the_wait_cursor_sees_messages_filed_without_an_event() {
     let fixture = fixture();
-    let first = call(
-        &fixture,
-        "wait_for_messages",
-        json!({ "timeout_seconds": 0 }),
-    )
-    .await
-    .unwrap();
+    let first = call(&fixture, "wait_for_messages", json!({ "timeout": 0 }))
+        .await
+        .unwrap();
     assert!(first["messages"].as_array().unwrap().is_empty());
     let cursor = first["cursor"].as_str().unwrap().to_owned();
     let now = crate::util::now();
@@ -224,7 +257,7 @@ async fn the_wait_cursor_sees_messages_filed_without_an_event() {
     let news = call(
         &fixture,
         "wait_for_messages",
-        json!({ "cursor": cursor, "timeout_seconds": 5 }),
+        json!({ "cursor": cursor, "timeout": 5 }),
     )
     .await
     .unwrap();
@@ -236,7 +269,7 @@ async fn the_wait_cursor_sees_messages_filed_without_an_event() {
     let again = call(
         &fixture,
         "wait_for_messages",
-        json!({ "cursor": news["cursor"], "timeout_seconds": 0 }),
+        json!({ "cursor": news["cursor"], "timeout": 0 }),
     )
     .await
     .unwrap();
