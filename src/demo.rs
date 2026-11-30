@@ -4287,6 +4287,8 @@ fn tray_panel_sample(app: &mut App, variant: TrayPanel) {
         TrayPanel::Failed => {
             app.settings.mcp.enabled = true;
             app.settings.mcp.agents_seen = true;
+            // A sample server first, so nothing listens or reads the keyring.
+            app.mcp.demo_running(&app.settings.mcp);
             app.mcp.status = crate::mcp::Status::Failed("port 8765 is in use".into());
         }
         TrayPanel::Waiting | TrayPanel::Long => {
@@ -10198,6 +10200,37 @@ mod tests {
                 assert!(model.unread.messages > 0);
             }
         }
+    }
+
+    /// On a screen too short for everything, what lies between the header
+    /// and the footer scrolls, and the footer's buttons stay in the window.
+    #[test]
+    fn the_tray_panel_keeps_its_footer_on_a_short_screen() {
+        let mut app = app();
+        apply_flags(&mut app, Some("tray-panel-long"));
+        let ctx = egui::Context::default();
+        app.attach_panel(&ctx);
+        let height = 520.0;
+        render_panel(&mut app, &ctx, height);
+        let (_, natural) = app.tray_panel.placement(1.0);
+        assert!(natural.y > height, "the sample fits: {natural:?}");
+        let width = crate::ui::tray_panel::WIDTH;
+        let footer =
+            egui::Rect::from_min_max(egui::pos2(0.0, height - 60.0), egui::pos2(width, height));
+        let buttons = ctx.viewport(|viewport| {
+            viewport
+                .prev_pass
+                .widgets
+                .layers()
+                .flat_map(|(_, widgets)| widgets.iter())
+                .filter(|widget| {
+                    widget.enabled
+                        && widget.sense.senses_click()
+                        && footer.contains_rect(widget.interact_rect)
+                })
+                .count()
+        });
+        assert_eq!(buttons, 3, "Open BlazeFast, AI agents and Quit");
     }
 
     /// While the window is up the panel is drawn as part of its frame.

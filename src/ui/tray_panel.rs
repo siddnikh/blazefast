@@ -40,10 +40,11 @@ const SECTION_GAP: f32 = 16.0;
 const AVATAR: f32 = 40.0;
 const CARD_AVATAR: f32 = 34.0;
 const RADIUS: u8 = 14;
-/// The tallest the list of waiting cards grows before it scrolls.
-const CARDS_HEIGHT: f32 = 360.0;
 /// The tallest one draft grows before it scrolls inside its bubble.
 const DRAFT_HEIGHT: f32 = 168.0;
+/// The tallest a panel without an item to hang from (a demo) grows: there
+/// is no screen to measure.
+const UNANCHORED_HEIGHT: f32 = 760.0;
 /// The panel's height before its first frame measures it.
 const FIRST_HEIGHT: f32 = 420.0;
 
@@ -200,7 +201,7 @@ pub fn place(
     let zoom = zoom.max(0.1);
     let width = WIDTH * zoom;
     let Some(anchor) = anchor else {
-        return (None, vec2(WIDTH, height));
+        return (None, vec2(WIDTH, height.min(UNANCHORED_HEIGHT)));
     };
     let item = anchor.item;
     let screen = anchor.screen;
@@ -546,19 +547,8 @@ pub fn frame(app: &mut App, ui: &mut egui::Ui, rounded: bool) {
         Stroke::new(1.0, outline),
         egui::StrokeKind::Inside,
     );
-    let inner = ui
-        .scope_builder(egui::UiBuilder::new().max_rect(rect), |ui| {
-            Frame::new()
-                .inner_margin(Margin::same(PAD))
-                .show(ui, |ui| {
-                    ui.set_width(rect.width() - 2.0 * f32::from(PAD));
-                    draw(app, ui, now);
-                })
-                .response
-                .rect
-        })
-        .inner;
-    if app.tray_panel.measured(inner.height()) {
+    let natural = draw(app, ui, rect.shrink(f32::from(PAD)), now) + 2.0 * f32::from(PAD);
+    if app.tray_panel.measured(natural) {
         let (position, size) = app.tray_panel.placement(ctx.zoom_factor());
         ctx.send_viewport_cmd(egui::ViewportCommand::InnerSize(size));
         // AppKit keeps a resized window's bottom edge where it was; the
@@ -578,26 +568,67 @@ fn panel_fill(palette: &Palette) -> Color32 {
     }
 }
 
-/// The panel's contents, top to bottom.
-pub fn draw(app: &mut App, ui: &mut egui::Ui, now: Instant) {
+/// The panel's contents in `inner`: the header at the top and the footer at
+/// the bottom stay put, and what lies between scrolls when the screen leaves
+/// the panel less room than it needs. Returns the height the contents would
+/// take unscrolled.
+pub fn draw(app: &mut App, ui: &mut egui::Ui, inner: egui::Rect, now: Instant) -> f32 {
     let model = model(app);
-    ui.spacing_mut().item_spacing = vec2(8.0, 6.0);
-    header(app, ui, &model);
-    if model.locked {
-        ui.add_space(SECTION_GAP);
-        locked_note(app, ui);
-    } else {
-        ui.add_space(SECTION_GAP);
-        unread_section(app, ui, &model.unread);
-        ui.add_space(SECTION_GAP);
-        readable_section(app, ui, &model);
-        if !model.cards.is_empty() {
-            ui.add_space(SECTION_GAP);
-            cards_section(app, ui, &model.cards, now);
-        }
-    }
-    ui.add_space(SECTION_GAP);
-    footer(app, ui, model.locked);
+    let spacing = vec2(8.0, 6.0);
+    let header_height = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(inner), |ui| {
+            ui.spacing_mut().item_spacing = spacing;
+            header(app, ui, &model);
+        })
+        .response
+        .rect
+        .height();
+    let footer_height = ui
+        .scope_builder(
+            egui::UiBuilder::new()
+                .max_rect(inner)
+                .layout(Layout::bottom_up(Align::Min)),
+            |ui| {
+                ui.spacing_mut().item_spacing = spacing;
+                footer(app, ui, model.locked);
+            },
+        )
+        .response
+        .rect
+        .height();
+    let body = egui::Rect::from_min_max(
+        pos2(inner.left(), inner.top() + header_height + SECTION_GAP),
+        pos2(
+            inner.right(),
+            (inner.bottom() - footer_height - SECTION_GAP)
+                .max(inner.top() + header_height + SECTION_GAP),
+        ),
+    );
+    let content = ui
+        .scope_builder(egui::UiBuilder::new().max_rect(body), |ui| {
+            egui::ScrollArea::vertical()
+                .id_salt("tray-panel-body")
+                .max_height(body.height())
+                .auto_shrink([false, true])
+                .show(ui, |ui| {
+                    ui.spacing_mut().item_spacing = spacing;
+                    if model.locked {
+                        locked_note(app, ui);
+                    } else {
+                        unread_section(app, ui, &model.unread);
+                        ui.add_space(SECTION_GAP);
+                        readable_section(app, ui, &model);
+                        if !model.cards.is_empty() {
+                            ui.add_space(SECTION_GAP);
+                            cards_section(app, ui, &model.cards, now);
+                        }
+                    }
+                })
+                .content_size
+                .y
+        })
+        .inner;
+    header_height + SECTION_GAP + content + SECTION_GAP + footer_height
 }
 
 fn header(app: &App, ui: &mut egui::Ui, model: &Model) {
@@ -913,16 +944,10 @@ fn cards_section(app: &mut App, ui: &mut egui::Ui, cards: &[Card], now: Instant)
         .replace("{}", &count.to_string());
     heading(ui, &palette, &title, |_| {});
     ui.add_space(2.0);
-    egui::ScrollArea::vertical()
-        .id_salt("tray-panel-cards")
-        .max_height(CARDS_HEIGHT)
-        .auto_shrink([false, true])
-        .show(ui, |ui| {
-            for card in cards {
-                card_view(app, ui, card, now);
-                ui.add_space(8.0);
-            }
-        });
+    for card in cards {
+        card_view(app, ui, card, now);
+        ui.add_space(8.0);
+    }
 }
 
 fn card_view(app: &mut App, ui: &mut egui::Ui, card: &Card, now: Instant) {
@@ -963,10 +988,15 @@ fn card_view(app: &mut App, ui: &mut egui::Ui, card: &Card, now: Instant) {
                 });
             }
             CardKind::Reply { text, sendable } => {
-                bubble(ui, &palette, text, &card.id);
-                ui.add_space(8.0);
+                // A locked chat's draft waits for the window, behind its
+                // folder, like the chat itself.
+                let sendable = *sendable && !card.who.locked;
+                if !card.who.locked {
+                    bubble(ui, &palette, text, &card.id);
+                    ui.add_space(8.0);
+                }
                 buttons(ui, ready, |ui| {
-                    if *sendable {
+                    if sendable {
                         if theme::pill_button(ui, &palette, &gettext(locale, "Send"), true)
                             .clicked()
                         {
@@ -1062,13 +1092,6 @@ fn bubble(ui: &mut egui::Ui, palette: &Palette, text: &str, id: &str) {
 fn footer(app: &mut App, ui: &mut egui::Ui, locked: bool) {
     let palette = app.palette;
     let locale = app.locale;
-    let line = ui.available_rect_before_wrap();
-    ui.painter().hline(
-        line.x_range(),
-        line.top(),
-        Stroke::new(1.0, palette.outline),
-    );
-    ui.add_space(10.0);
     ui.horizontal(|ui| {
         ui.spacing_mut().item_spacing.x = 6.0;
         if theme::soft_button(
@@ -1110,6 +1133,14 @@ fn footer(app: &mut App, ui: &mut egui::Ui, locked: bool) {
             }
         });
     });
+    // Laid out from the bottom up: the line goes above the buttons.
+    ui.add_space(10.0);
+    let line = ui.min_rect();
+    ui.painter().hline(
+        line.x_range(),
+        line.top(),
+        Stroke::new(1.0, palette.outline),
+    );
 }
 
 fn open_agents_page(app: &mut App) {
@@ -1142,6 +1173,43 @@ mod tests {
                 CardKind::Read
             },
         }
+    }
+
+    /// The panel counts what the Dock badge counts, in messages.
+    #[test]
+    fn unread_counts_what_the_badge_counts() {
+        use crate::model::Chat;
+        let root = tempfile::tempdir().unwrap();
+        let mut app = App::headless(
+            crate::paths::AppDirs::under(root.path()),
+            crate::settings::Settings::default(),
+        )
+        .0;
+        let chat = |id: &str, unread: u32| {
+            let mut chat = Chat::new(format!("{id}@s.whatsapp.net"), "Someone".into());
+            chat.unread = unread;
+            chat
+        };
+        let mut archived = chat("2", 5);
+        archived.archived = true;
+        let mut locked = chat("3", 4);
+        locked.locked = true;
+        let mut muted = chat("4", 3);
+        muted.muted_until = Some(0);
+        let mut marked = chat("5", 0);
+        marked.marked_unread = true;
+        app.chats = vec![chat("1", 7), archived, locked, muted, marked, chat("6", 0)];
+        assert_eq!(
+            unread(&app),
+            Unread {
+                messages: 7 + 1,
+                chats: 2,
+                everywhere: false,
+            }
+        );
+        // A muted account counts for nothing, as on the badge.
+        app.accounts[0].settings.notifications = false;
+        assert_eq!(unread(&app), Unread::default());
     }
 
     #[test]
@@ -1271,5 +1339,9 @@ mod tests {
         assert_eq!(position.y * 2.0, 24.0 + DROP);
         assert_eq!(size, vec2(WIDTH, 400.0));
         assert_eq!(place(None, 300.0, 1.0), (None, vec2(WIDTH, 300.0)));
+        assert_eq!(
+            place(None, 5000.0, 1.0),
+            (None, vec2(WIDTH, UNANCHORED_HEIGHT))
+        );
     }
 }
