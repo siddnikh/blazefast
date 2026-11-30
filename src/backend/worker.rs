@@ -7440,6 +7440,15 @@ impl Worker {
                 self.set_agent_access(chat, access);
                 return;
             }
+            Command::AgentDownload {
+                chat,
+                message,
+                card,
+                reply,
+            } => {
+                self.agent_download(chat, message, card, reply);
+                return;
+            }
             command => command,
         };
         let destination = match &command {
@@ -7490,7 +7499,9 @@ impl Worker {
         }
         match command {
             // Answered before the gate above.
-            Command::AgentSendText { .. } | Command::SetAgentAccess { .. } => {}
+            Command::AgentSendText { .. }
+            | Command::SetAgentAccess { .. }
+            | Command::AgentDownload { .. } => {}
             Command::FetchBlocklist => self.fetch_blocklist(),
             Command::SetBlocked { chat, blocked } => self.set_blocked(chat, blocked),
             Command::BlocklistFetched { generation, result } => {
@@ -10495,6 +10506,19 @@ impl Worker {
     /// Downloads an attachment. A `manual` one, asked for by the reader, has
     /// no size limit; every download's deadline grows with its size.
     fn download_media(&mut self, chat: ChatId, id: String, card: Option<usize>, manual: bool) {
+        self.download_media_to(chat, id, card, manual, false);
+    }
+
+    /// [`Self::download_media`]; with `cache_only` the file goes to the media
+    /// cache even when the reader chose a download folder.
+    pub(super) fn download_media_to(
+        &mut self,
+        chat: ChatId,
+        id: String,
+        card: Option<usize>,
+        manual: bool,
+        cache_only: bool,
+    ) {
         if !self.downloads.insert((chat.clone(), id.clone(), card)) {
             // A click while only the picker is fetching it: the picker's
             // download skips the re-upload, so remember to ask if it fails.
@@ -10671,7 +10695,11 @@ impl Worker {
             }
             None
         };
-        let dir = self.download_dir(&chat);
+        let dir = if cache_only {
+            self.dirs.media_cache_dir()
+        } else {
+            self.download_dir(&chat)
+        };
         let cache = self.dirs.media_cache_dir();
         // In the reader's own folder a document keeps the name it was sent
         // with (#363); the cache keeps names unique by message.
@@ -10867,6 +10895,7 @@ impl Worker {
             self.sticker_download_failed
                 .insert((chat.clone(), id.clone()));
         }
+        self.agent_downloaded(&chat, &id, card, &result);
         let result_ok = result.is_ok();
         self.emit(Event::Media {
             card,

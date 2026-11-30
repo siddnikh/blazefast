@@ -3,12 +3,13 @@
 use tokio::sync::{mpsc, oneshot};
 
 use super::Command;
-use crate::mcp::{AgentApproval, SendResult};
+use crate::mcp::{AgentApproval, DownloadResult, SendResult};
 use crate::model::ChatId;
 
-/// Sends a reply in a chat that lets replies go out without asking, and
-/// nothing else: the commands it carries stay out of the server's reach. The
-/// worker checks that permission itself before anything leaves.
+/// Sends a reply in a chat that lets replies go out without asking, or
+/// fetches one attachment in a chat agents may read, and nothing else: the
+/// commands it carries stay out of the server's reach. The worker checks the
+/// permissions itself.
 #[derive(Clone)]
 pub struct AgentSender(mpsc::UnboundedSender<Command>);
 
@@ -34,6 +35,23 @@ impl AgentSender {
             text,
             quoting,
             approval: AgentApproval::AutoSend,
+            reply,
+        });
+        answer
+    }
+
+    /// Asks for one attachment, answered once it is in the media cache.
+    pub fn download(
+        &self,
+        chat: ChatId,
+        message: String,
+        card: Option<usize>,
+    ) -> oneshot::Receiver<DownloadResult> {
+        let (reply, answer) = oneshot::channel();
+        let _ = self.0.send(Command::AgentDownload {
+            chat,
+            message,
+            card,
             reply,
         });
         answer

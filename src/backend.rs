@@ -239,6 +239,16 @@ pub enum Command {
         approval: crate::mcp::AgentApproval,
         reply: crate::mcp::SendReply,
     },
+    /// Fetches an attachment for an AI agent into the media cache, never the
+    /// reader's download folder, under the automatic size limit, and answers
+    /// on `reply` once the file is there. The worker checks the chat's
+    /// permissions again itself.
+    AgentDownload {
+        chat: ChatId,
+        message: String,
+        card: Option<usize>,
+        reply: crate::mcp::DownloadReply,
+    },
     /// Reads the page behind a link in the composer; answered by
     /// [`Event::LinkPreview`]. A newer request replaces an unfinished one.
     FetchLinkPreview {

@@ -502,6 +502,10 @@ impl From<crate::backend::Refusal> for AgentRefusal {
     }
 }
 
+/// Where an attachment fetched for an agent landed, or why it did not.
+pub type DownloadResult = Result<PathBuf, String>;
+pub type DownloadReply = oneshot::Sender<DownloadResult>;
+
 /// The message id a sent reply got, or why it did not go out.
 pub type SendResult = Result<String, AgentRefusal>;
 pub type SendReply = oneshot::Sender<SendResult>;
