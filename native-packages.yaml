@@ -25,7 +25,7 @@ libraries:
     rpm: libstdc++.so.6()(64bit)
 nfpm:
   name: blazefast
-  maintainer: Siddharth Nikhil <siddharth@feeble.io>
+  maintainer: Siddharth Nikhil <mailtosiddnikh@gmail.com>
   homepage: https://github.com/siddnikh/blazefast
   description: Fast native WhatsApp client
   license: MIT

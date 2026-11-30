@@ -77,5 +77,5 @@ install -Dm755 contrib/omarchy/blazefast-theme %{buildroot}%{_datadir}/blazefast
 %{_datadir}/blazefast/
 
 %changelog
-* @DATE@ Siddharth Nikhil <siddharth@feeble.io> - @VERSION@-1
+* @DATE@ Siddharth Nikhil <mailtosiddnikh@gmail.com> - @VERSION@-1
 - BlazeFast @VERSION@: https://github.com/siddnikh/blazefast/releases/tag/v@VERSION@

@@ -1,4 +1,4 @@
-# Maintainer: Siddharth Nikhil <siddharth@feeble.io>
+# Maintainer: Siddharth Nikhil <mailtosiddnikh@gmail.com>
 pkgname=blazefast-git
 pkgver=@VERSION@
 pkgrel=1
