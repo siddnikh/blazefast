@@ -943,6 +943,10 @@ pub struct App {
     waker: Waker,
     /// The MCP server for AI agents, and what it shares with the window.
     pub mcp: crate::mcp::Hub,
+    /// The list column shows the AI agents page. It belongs to the window,
+    /// not an account: the server serves every account.
+    pub show_agents: bool,
+    pub agents_page: crate::ui::agents::PageState,
     tray: Option<fastframe_tray::Tray>,
     /// Whether this run may have a tray item at all (`AppOptions::tray`).
     tray_allowed: bool,
@@ -1840,6 +1844,8 @@ impl App {
                 let waker = waker.clone();
                 crate::mcp::Hub::new(move || waker.wake())
             },
+            show_agents: false,
+            agents_page: Default::default(),
             waker,
             tray: None,
             tray_allowed: false,
@@ -5582,6 +5588,7 @@ impl App {
         self.dialog = None;
         self.chat_filter = ChatFilter::All;
         self.show_archived = false;
+        self.show_agents = false;
         self.page = Page::Chats;
         self.sidebar_visible = true;
         // A locked chat's panel opened before this can be listed now.
@@ -7697,6 +7704,7 @@ impl App {
                     // The rail's destinations take turns: Calls replaces the
                     // starred messages as it replaces the chats.
                     self.show_starred = false;
+                    self.show_agents = false;
                 }
                 // Typed passwords do not wait in a form nobody sees.
                 if page != Page::Settings && !self.app_lock.checking() {
@@ -9546,8 +9554,12 @@ impl App {
                     self.search_hits.clear();
                 }
                 self.show_archived = show;
+                if show {
+                    self.show_agents = false;
+                }
                 self.unread_kept.clear();
             }
+            Action::ShowAgents(show) => self.show_agents_page(show),
             Action::ToggleStarred => {
                 // The rail, the list header's Back and Escape all land here. The
                 // sidebar has to be open for the list to be visible.
@@ -9555,6 +9567,7 @@ impl App {
                 self.show_starred = !self.show_starred;
                 if self.show_starred {
                     self.show_archived = false;
+                    self.show_agents = false;
                     // The starred list takes the panel the folder held, and
                     // the folder is a locked one: leave it on the way in.
                     if self.locked_folder {

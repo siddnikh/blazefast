@@ -60,6 +60,8 @@ pub fn full_show(app: &mut App, ui: &mut egui::Ui) {
 fn body(app: &mut App, ui: &mut egui::Ui) {
     if app.page == Page::Calls {
         super::calls::list(app, ui);
+    } else if app.show_agents {
+        super::agents::show(app, ui);
     } else {
         list(app, ui);
     }
@@ -169,6 +171,8 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
                     let buttons_width = header_buttons_width(ui, &buttons) + room.right;
                     if app.page == Page::Calls && app.new_call {
                         new_call_header(app, ui, 20.0, buttons_width);
+                    } else if app.page != Page::Calls && app.show_agents {
+                        agents_header(app, ui, theme::bold(20.0), buttons_width);
                     } else if app.page != Page::Calls && app.show_starred {
                         if theme::icon_button(
                             ui,
@@ -246,6 +250,31 @@ fn header(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
+/// Back to the chats, and the AI agents page's title.
+fn agents_header(app: &mut App, ui: &mut egui::Ui, font: egui::FontId, buttons: f32) {
+    let palette = app.palette;
+    if theme::icon_button(
+        ui,
+        Icon::ArrowLeft,
+        18.0,
+        palette.secondary,
+        palette.text,
+        "Back to chats",
+    )
+    .tab_stop(Stop::Back)
+    .clicked()
+    {
+        app.actions.push(Action::ShowAgents(false));
+    }
+    header_title(
+        ui,
+        crate::i18n::gettext(app.locale, "AI agents").as_ref(),
+        font,
+        palette.text,
+        buttons,
+    );
+}
+
 /// The header's title beside our avatar: the tab the list shows.
 fn tab_title(page: &Page) -> &'static str {
     if *page == Page::Calls {
@@ -315,6 +344,9 @@ fn search_and_filters(app: &mut App, ui: &mut egui::Ui) {
         }
         return;
     }
+    if app.show_agents {
+        return;
+    }
     let mut text = app.search.clone();
     let response = widgets::search_field(
         ui,
@@ -373,7 +405,7 @@ fn header_buttons(ctx: &egui::Context, calls: bool) -> Vec<HeaderButton> {
 /// new-call list or the starred messages, whose Back leads out of them.
 fn list_header_buttons(app: &App, ctx: &egui::Context) -> Vec<HeaderButton> {
     let calls = app.page == Page::Calls;
-    if (calls && app.new_call) || (!calls && app.show_starred) {
+    if (calls && app.new_call) || (!calls && (app.show_starred || app.show_agents)) {
         return Vec::new();
     }
     header_buttons(ctx, calls)
@@ -504,6 +536,13 @@ fn macos_header(app: &mut App, ui: &mut egui::Ui) {
                 let buttons = list_header_buttons(app, ui.ctx());
                 if app.page == Page::Calls && app.new_call {
                     new_call_header(app, ui, 16.0, header_buttons_width(ui, &buttons));
+                } else if app.page != Page::Calls && app.show_agents {
+                    agents_header(
+                        app,
+                        ui,
+                        theme::bold(16.0),
+                        header_buttons_width(ui, &buttons),
+                    );
                 } else if app.page != Page::Calls && app.show_starred {
                     if theme::icon_button(
                         ui,

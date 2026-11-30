@@ -353,6 +353,8 @@ pub fn handle(app: &mut App, ctx: &egui::Context) {
             actions.push(Action::CloseChatSearch);
         } else if app.open_chat.is_some() {
             actions.push(Action::CloseChat);
+        } else if app.show_agents {
+            actions.push(Action::ShowAgents(false));
         } else if app.locked_folder {
             actions.push(Action::CloseLockedFolder);
         } else if app.show_archived {

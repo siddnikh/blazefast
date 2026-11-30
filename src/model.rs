@@ -3235,6 +3235,8 @@ pub enum Action {
     DeleteLabel(String),
     /// Shows or leaves the archived chats.
     ShowArchived(bool),
+    /// Shows or leaves the AI agents page in the list column.
+    ShowAgents(bool),
     /// Shows or hides the starred messages in the left panel.
     ToggleStarred,
     /// Mutes (`true`) or unmutes every followed channel.

@@ -39,6 +39,9 @@ pub const AGENT_TARGET: &str = "blazefast-agents";
 /// The default port, on 127.0.0.1.
 pub const DEFAULT_PORT: u16 = 8765;
 
+/// The default port `tailscale serve` publishes the server on.
+pub const DEFAULT_SERVE_PORT: u16 = 10443;
+
 /// The server's settings, kept with BlazeFast's own.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
@@ -48,6 +51,11 @@ pub struct McpSettings {
     /// The tailnet name `tailscale serve` forwards from, such as
     /// `mini.example.ts.net`, accepted beside the loopback names.
     pub allowed_host: Option<String>,
+    /// The HTTPS port `tailscale serve` answers on for the tailnet name.
+    pub serve_port: u16,
+    /// The AI agents page has been opened once, so the rail stops pointing
+    /// at it.
+    pub agents_seen: bool,
 }
 
 impl Default for McpSettings {
@@ -56,30 +64,71 @@ impl Default for McpSettings {
             enabled: false,
             port: DEFAULT_PORT,
             allowed_host: None,
+            serve_port: DEFAULT_SERVE_PORT,
+            agents_seen: false,
         }
     }
 }
 
+/// Where the agent runs, which decides the address it reaches BlazeFast at.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub enum Reach {
+    /// On the machine BlazeFast runs on, through 127.0.0.1.
+    Local,
+    /// On another device of the owner's tailnet, through `tailscale serve`.
+    Tailnet,
+}
+
 impl McpSettings {
-    /// The address agents use: the tailnet name when there is one.
-    pub fn url(&self, port: u16) -> String {
-        match self
-            .allowed_host
+    /// The tailnet name, when one is set.
+    pub fn tailnet_name(&self) -> Option<&str> {
+        self.allowed_host
             .as_deref()
             .map(str::trim)
             .filter(|host| !host.is_empty())
-        {
-            Some(host) => format!("https://{host}{}", server::PATH),
-            None => format!("http://127.0.0.1:{port}{}", server::PATH),
+    }
+
+    /// Where an agent most likely runs: on the tailnet once it has a name.
+    pub fn reach(&self) -> Reach {
+        match self.tailnet_name() {
+            Some(_) => Reach::Tailnet,
+            None => Reach::Local,
         }
     }
+
+    /// The address an agent uses, with the server on `port`. A tailnet has
+    /// none until it has a name.
+    pub fn url(&self, reach: Reach, port: u16) -> Option<String> {
+        match reach {
+            Reach::Local => Some(format!("http://127.0.0.1:{port}{}", server::PATH)),
+            Reach::Tailnet => self
+                .tailnet_name()
+                .map(|host| format!("https://{host}:{}{}", self.serve_port, server::PATH)),
+        }
+    }
+
+    /// The command that publishes the server, on `port`, to the tailnet.
+    pub fn serve_command(&self, port: u16) -> String {
+        format!(
+            "tailscale serve --bg --https={} http://127.0.0.1:{port}",
+            self.serve_port
+        )
+    }
 }
+
+/// Shown in place of the token wherever it is hidden.
+pub const MASK: &str = "••••";
 
 /// The command that adds BlazeFast to Claude Code.
 pub fn setup_command(url: &str, token: &str) -> String {
     format!(
         "claude mcp add --transport http blazefast {url} --header \"Authorization: Bearer {token}\""
     )
+}
+
+/// The command as the window shows it while the token is hidden.
+pub fn masked_setup_command(url: &str) -> String {
+    setup_command(url, MASK)
 }
 
 /// A choice the owner made about what agents may do. Only the window and
@@ -104,7 +153,13 @@ pub enum AgentAction {
     },
     /// Opens the window on everything waiting.
     Review,
-    CopySetup,
+    /// Copies the setup command for an agent there, or where one most
+    /// likely runs.
+    CopySetup(Option<Reach>),
+    /// Takes every chat's access away on one account.
+    RevokeAll(AccountId),
+    /// Replaces the bearer token; agents must be set up again.
+    NewToken,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +191,9 @@ pub struct Hub {
     /// What an account's worker said before the account was registered: it
     /// says each only once, until it changes.
     early: HashMap<AccountId, Early>,
+    /// A sample server that never listens or touches the OS keyring.
+    #[cfg(any(test, feature = "demo"))]
+    demo: bool,
 }
 
 #[derive(Default)]
@@ -162,7 +220,25 @@ impl Hub {
             slots: Default::default(),
             notified: HashSet::new(),
             early: HashMap::new(),
+            #[cfg(any(test, feature = "demo"))]
+            demo: false,
         }
+    }
+
+    /// Makes this a sample server, reported as running on `settings.port`
+    /// with a made-up token: it never listens and never reads the keyring.
+    #[cfg(any(test, feature = "demo"))]
+    pub fn demo_running(&mut self, settings: &McpSettings) {
+        self.demo = true;
+        self.token = Some(Zeroizing::new("0123456789abcdef".repeat(4)));
+        self.config = settings.enabled.then(|| server::Config {
+            port: settings.port,
+            allowed_host: settings.allowed_host.clone(),
+        });
+        self.status = match &self.config {
+            Some(config) => Status::Running(config.port),
+            None => Status::Off,
+        };
     }
 
     /// Follows the accounts, the app lock and the settings. Cheap when
@@ -227,6 +303,11 @@ impl Hub {
         let Some(config) = wanted else {
             return;
         };
+        #[cfg(any(test, feature = "demo"))]
+        if self.demo {
+            self.status = Status::Running(config.port);
+            return;
+        }
         let token = match self.token() {
             Ok(token) => token,
             Err(error) => {
@@ -266,6 +347,27 @@ impl Hub {
         let token = token::load_or_create(store.as_ref())?;
         self.token = Some(token.clone());
         Ok(token)
+    }
+
+    /// The bearer token if it has been read already, as it has while the
+    /// server runs. Never reads the keyring.
+    pub fn cached_token(&self) -> Option<&str> {
+        self.token.as_ref().map(|token| token.as_str())
+    }
+
+    /// Replaces the token in the OS keyring and restarts a running server
+    /// with it, so the old one stops working at once.
+    pub fn new_token(&mut self) -> anyhow::Result<()> {
+        #[cfg(any(test, feature = "demo"))]
+        if self.demo {
+            self.token = Some(Zeroizing::new("fedcba9876543210".repeat(4)));
+            return Ok(());
+        }
+        let store = crate::archive::credential_store()?;
+        self.token = Some(token::replace(store.as_ref())?);
+        let config = self.config.take();
+        self.restart(config);
+        Ok(())
     }
 
     /// Stops the server and forgets what waited for the owner: no agent can

@@ -1,7 +1,7 @@
 //! The navigation rail on the left of the chat list, as WhatsApp's desktop
-//! clients have it: Chats and Calls at the top; Starred, Archived and Locked
-//! chats (while there are any), Settings and our own avatar (the account
-//! switcher) at the bottom. While the chat list is hidden, the chats'
+//! clients have it: Chats and Calls at the top; AI agents, Starred, Archived
+//! and Locked chats (while there are any), Settings and our own avatar (the
+//! account switcher) at the bottom. While the chat list is hidden, the chats'
 //! avatars fill the rail between the two, so every chat is still one click
 //! away. Beside the list they would only repeat it.
 
@@ -64,6 +64,7 @@ pub fn lights_overhang(ctx: &egui::Context) -> f32 {
 pub enum Destination {
     Chats,
     Calls,
+    Agents,
     Starred,
     Archived,
     Locked,
@@ -73,11 +74,12 @@ pub enum Destination {
 impl Destination {
     /// Whether the window shows this destination now: its icon is lit.
     pub fn lit(self, app: &App) -> bool {
-        let chats = app.page == Page::Chats && !app.show_starred;
+        let chats = app.page == Page::Chats && !app.show_starred && !app.show_agents;
         match self {
             Self::Chats => chats && !app.show_archived && !app.locked_folder_open(),
             Self::Calls => app.page == Page::Calls,
-            Self::Starred => app.page == Page::Chats && app.show_starred,
+            Self::Agents => app.page == Page::Chats && app.show_agents,
+            Self::Starred => app.page == Page::Chats && app.show_starred && !app.show_agents,
             Self::Archived => chats && app.show_archived,
             Self::Locked => chats && app.locked_folder_open(),
             Self::Settings => matches!(app.page, Page::Settings | Page::Wallpaper),
@@ -109,6 +111,9 @@ impl Destination {
         match self {
             Self::Chats => {
                 to_chats(&mut actions);
+                if app.show_agents {
+                    actions.push(Action::ShowAgents(false));
+                }
                 if app.show_archived {
                     actions.push(Action::ShowArchived(false));
                 }
@@ -119,6 +124,18 @@ impl Destination {
             Self::Calls => {
                 if app.page != Page::Calls {
                     actions.push(Action::Open(Page::Calls));
+                }
+            }
+            Self::Agents => {
+                if !self.lit(app) {
+                    if app.page != Page::Chats {
+                        actions.push(Action::Open(Page::Chats));
+                    }
+                    // The page opens in the list column, as the archive does.
+                    if !app.sidebar_visible {
+                        actions.push(Action::ToggleSidebar);
+                    }
+                    actions.push(Action::ShowAgents(true));
                 }
             }
             Self::Starred => {
@@ -184,6 +201,7 @@ pub fn show(app: &mut App, ui: &mut egui::Ui, hidden: bool) {
             ui.add_space(GAP);
         }
         let bottom: Vec<Destination> = [
+            Destination::Agents,
             Destination::Starred,
             Destination::Archived,
             Destination::Locked,
@@ -290,6 +308,7 @@ fn destination_button(
 ) {
     let lit = destination.lit(app);
     let mut badge = 0;
+    let mut dot = false;
     let (icon, stop, label) = match destination {
         Destination::Chats => (
             Icon::MessageCircle,
@@ -309,6 +328,14 @@ fn destination_button(
                 super::keys::label("Ctrl+Shift+2")
             ),
         ),
+        Destination::Agents => {
+            dot = nudges(app);
+            (
+                Icon::Sparkle,
+                Stop::Agents,
+                gettext(app.locale, "AI agents").into_owned(),
+            )
+        }
         Destination::Starred => (
             Icon::Star,
             Stop::Starred,
@@ -347,6 +374,8 @@ fn destination_button(
     theme::reveal_focus(&response);
     let spoken = if badge > 0 {
         format!("{label}, {badge}")
+    } else if dot {
+        format!("{label}, {}", gettext(app.locale, "new"))
     } else {
         label.clone()
     };
@@ -380,6 +409,8 @@ fn destination_button(
                 false,
                 false,
             );
+        } else if dot {
+            widgets::unread_dot(ui, palette, plate.right_top() + vec2(-6.0, 6.0), false);
         }
     }
     let response = response.on_hover_text(label).tab_stop(stop);
@@ -387,6 +418,12 @@ fn destination_button(
         let actions = destination.actions(app);
         app.actions.extend(actions);
     }
+}
+
+/// Whether the AI agents button carries a dot: until its page has been
+/// opened once, and while anything waits for the owner's answer.
+pub fn nudges(app: &App) -> bool {
+    !app.settings.mcp.agents_seen || app.agents_waiting()
 }
 
 #[cfg(test)]
@@ -410,6 +447,7 @@ mod tests {
             [
                 Destination::Chats,
                 Destination::Calls,
+                Destination::Agents,
                 Destination::Starred,
                 Destination::Archived,
                 Destination::Locked,
@@ -427,8 +465,74 @@ mod tests {
         assert_eq!(lit(&app), [Destination::Starred]);
         app.page = Page::Calls;
         assert_eq!(lit(&app), [Destination::Calls]);
+        app.page = Page::Chats;
+        app.show_agents = true;
+        assert_eq!(lit(&app), [Destination::Agents]);
+        app.show_agents = false;
         app.page = Page::Wallpaper;
         assert_eq!(lit(&app), [Destination::Settings]);
+    }
+
+    /// AI agents opens its page in the list column, bringing a hidden list
+    /// back and leaving whatever else the column showed; Chats leaves it.
+    #[test]
+    fn agents_opens_in_the_list_and_chats_leaves_it() {
+        let (_root, mut app) = app();
+        assert!(Destination::Agents.offered(&app));
+        app.page = Page::Calls;
+        app.sidebar_visible = false;
+        assert!(matches!(
+            Destination::Agents.actions(&app).as_slice(),
+            [
+                Action::Open(Page::Chats),
+                Action::ToggleSidebar,
+                Action::ShowAgents(true)
+            ]
+        ));
+        app.page = Page::Chats;
+        app.sidebar_visible = true;
+        app.show_starred = true;
+        app.show_archived = true;
+        app.show_agents_page(true);
+        assert!(!app.show_starred && !app.show_archived);
+        assert!(Destination::Agents.lit(&app));
+        assert!(Destination::Agents.actions(&app).is_empty());
+        assert!(matches!(
+            Destination::Chats.actions(&app).as_slice(),
+            [Action::ShowAgents(false)]
+        ));
+    }
+
+    /// The dot stays until the page has been opened once, and comes back
+    /// while something waits for the owner.
+    #[test]
+    fn the_agents_dot_shows_until_seen_and_while_something_waits() {
+        let (_root, mut app) = app();
+        assert!(nudges(&app));
+        app.show_agents_page(true);
+        assert!(app.settings.mcp.agents_seen);
+        assert!(!nudges(&app));
+        app.show_agents_page(false);
+        assert!(!nudges(&app), "leaving the page does not bring it back");
+        let account = app.account().id.clone();
+        let id = app
+            .mcp
+            .shared
+            .state()
+            .pending
+            .add_access(
+                account,
+                "1@s.whatsapp.net".into(),
+                std::time::Instant::now(),
+            )
+            .unwrap();
+        assert!(nudges(&app));
+        app.mcp
+            .shared
+            .state()
+            .pending
+            .answer_access(&id, false, std::time::Instant::now());
+        assert!(!nudges(&app));
     }
 
     #[test]

@@ -3287,6 +3287,19 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             }
             // The switcher under our avatar open with the one account.
             "account-menu" => app.account_menu = true,
+            // The AI agents page with its server on: a reply and a read
+            // request waiting, and two chats agents may read.
+            "agents" => agents_sample(app, false),
+            "agents-off" => {
+                app.show_agents = true;
+                app.settings.mcp.agents_seen = true;
+            }
+            "agents-tailnet" => agents_sample(app, true),
+            "agents-end" => app.agents_page.to_end = true,
+            "agents-advanced" => {
+                agents_sample(app, false);
+                app.agents_page.advanced = true;
+            }
             // A second number linked beside the first, with unread chats of
             // its own, and the switcher under our avatar open; with
             // `accounts-muted` that number's notifications are off.
@@ -4184,6 +4197,59 @@ fn sample_qr() -> String {
 }
 
 /// Names of all sample chats.
+/// The AI agents page over a sample server that never listens or reads the
+/// keyring, with Family and Ada allowed, a reply waiting in Family and Rust
+/// Berlin asking to be read.
+fn agents_sample(app: &mut App, tailnet: bool) {
+    app.page = Page::Chats;
+    app.show_agents = true;
+    app.settings.mcp.enabled = true;
+    app.settings.mcp.agents_seen = true;
+    if tailnet {
+        app.settings.mcp.allowed_host = Some("mini.example.ts.net".into());
+    }
+    app.mcp.demo_running(&app.settings.mcp);
+    let account = app.account().id.clone();
+    let read = crate::archive::AgentAccess {
+        read: true,
+        auto_send: false,
+    };
+    let quiet = app
+        .mcp
+        .observe(&account, crate::backend::Event::AgentReady(true))
+        .is_none();
+    let allowed = vec![
+        (FAMILY.to_owned(), read),
+        (
+            SAMPLES[0].id.to_owned(),
+            crate::archive::AgentAccess {
+                read: true,
+                auto_send: true,
+            },
+        ),
+    ];
+    let heard = app
+        .mcp
+        .observe(&account, crate::backend::Event::AgentAccess(allowed))
+        .is_none();
+    debug_assert!(quiet && heard);
+    let now = std::time::Instant::now();
+    let mut state = app.mcp.shared.state();
+    let reply = state.pending.add_reply(
+        account.clone(),
+        FAMILY.into(),
+        "Sounds good, I'll bring dessert on Sunday. Should I pick up Grandma on the way?".into(),
+        None,
+        now,
+    );
+    let request = state.pending.add_access(account, SAMPLES[1].id.into(), now);
+    drop(state);
+    // Already announced: a demo never posts a desktop notification.
+    app.mcp
+        .notified
+        .extend(reply.into_iter().chain(request).collect::<Vec<_>>());
+}
+
 pub fn sample_ids() -> Vec<&'static str> {
     SAMPLES.iter().map(|sample| sample.id).collect()
 }
@@ -9782,6 +9848,11 @@ mod tests {
             "account-menu",
             "light",
             "archived",
+            "agents",
+            "agents,light",
+            "agents-off",
+            "agents-tailnet",
+            "agents-advanced",
             "chat-search",
             "chat-search-day",
             "chat-search-rtl",
@@ -10039,6 +10110,8 @@ mod tests {
             ("calls,nosidebar", wide),
             ("archived", wide),
             ("archived,nosidebar", wide),
+            ("agents", wide),
+            ("agents", narrow),
             ("locked-open", wide),
             ("app-lock", wide),
             ("login", wide),
@@ -23548,6 +23621,7 @@ mod tests {
                 Stop::Messages,
                 Stop::Chats,
                 Stop::Calls,
+                Stop::Agents,
                 Stop::Starred,
                 Stop::Archived,
                 Stop::Locked,
@@ -23665,6 +23739,7 @@ mod tests {
                         Stop::Messages,
                         Stop::Chats,
                         Stop::Calls,
+                        Stop::Agents,
                         Stop::Starred,
                         Stop::Archived,
                         Stop::Locked,
@@ -26517,7 +26592,8 @@ mod rail_tests {
     }
 
     /// The rail stands at the window's left edge beside the list, with Chats
-    /// and Calls at its top and Starred, Settings and our avatar at its foot;
+    /// and Calls at its top and AI agents, Starred, Settings and our avatar at
+    /// its foot;
     /// with the list hidden, the chats' avatars fill it between the two. On
     /// macOS it starts below the traffic lights.
     #[test]
@@ -26546,8 +26622,18 @@ mod rail_tests {
                 assert!(rail.contains_rect(*rect), "{macos}: {rect:?} in {rail:?}");
             }
             assert!(top[0].bottom() <= top[1].top());
-            // Starred heads the bottom group, a plate and a gap above
-            // Archived, or Settings when nothing is archived or locked.
+            // AI agents heads the bottom group, a plate and a gap above
+            // Starred, which comes before Archived, or Settings when nothing
+            // is archived or locked.
+            let agents = destination_rect(&ctx, Destination::Agents);
+            assert!(
+                rail.contains_rect(agents),
+                "{macos}: {agents:?} in {rail:?}"
+            );
+            assert!(
+                (starred.top() - agents.bottom() - 8.0).abs() < 0.5,
+                "{macos}: AI agents directly above Starred: {agents:?} {starred:?}"
+            );
             let below = if Destination::Archived.offered(&app) {
                 destination_rect(&ctx, Destination::Archived)
             } else {
@@ -26612,9 +26698,10 @@ mod rail_tests {
                 rail.contains_rect(avatar),
                 "{macos}: {avatar:?} in {rail:?}"
             );
+            let agents = destination_rect(&ctx, Destination::Agents);
             assert!(
-                avatar.top() >= calls.bottom() && avatar.bottom() <= starred.top(),
-                "{macos}: between the top group and Starred: {avatar:?}"
+                avatar.top() >= calls.bottom() && avatar.bottom() <= agents.top(),
+                "{macos}: between the top group and AI agents: {avatar:?}"
             );
             // Under Show the chat list, which takes a cell of its own.
             assert!(avatar.top() >= show.bottom());
@@ -26691,6 +26778,7 @@ mod rail_tests {
                     let mut expected = vec![
                         Stop::Chats,
                         Stop::Calls,
+                        Stop::Agents,
                         Stop::Starred,
                         Stop::Archived,
                         Stop::Locked,
@@ -27094,6 +27182,28 @@ mod rail_tests {
         let chats = destination_rect(&ctx, Destination::Chats);
         click(&mut app, &ctx, 1180.0, chats.center());
         assert!(!app.show_starred && app.page == Page::Chats);
+
+        let agents = destination_rect(&ctx, Destination::Agents);
+        click(&mut app, &ctx, 1180.0, agents.center());
+        assert!(app.show_agents && Destination::Agents.lit(&app));
+        assert!(
+            app.settings.mcp.agents_seen,
+            "opening the page clears the dot"
+        );
+        frame(&mut app, &ctx, 1180.0, Vec::new());
+        assert!(
+            ctx.data(|data| data.get_temp::<egui::Id>(crate::ui::agents::switch_id()))
+                .is_some(),
+            "the page is drawn in the list column"
+        );
+        click(&mut app, &ctx, 1180.0, starred.center());
+        assert!(
+            app.show_starred && !app.show_agents,
+            "the column holds one page"
+        );
+        click(&mut app, &ctx, 1180.0, agents.center());
+        click(&mut app, &ctx, 1180.0, chats.center());
+        assert!(!app.show_agents && Destination::Chats.lit(&app));
     }
 
     /// A narrow window keeps the rail beside the list, and the rail goes

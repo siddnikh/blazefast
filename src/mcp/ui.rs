@@ -1,5 +1,6 @@
 //! The window's agent controls: the dialog listing what waits for the owner,
-//! and the chat info panel's permissions.
+//! the cards it and the AI agents page share, and the chat info panel's
+//! permissions.
 
 use egui::{Align, CornerRadius, Frame, Layout, Margin, Stroke};
 
@@ -9,10 +10,27 @@ use crate::archive::AgentAccess;
 use crate::model::{Action, Chat};
 use crate::theme::{self, Icon};
 
-struct Waiting {
+pub(crate) struct Waiting {
     id: String,
     chat: String,
     text: Option<String>,
+}
+
+/// Everything waiting, replies first, each under the chat it belongs to.
+pub(crate) fn waiting(view: super::tray::View) -> Vec<Waiting> {
+    view.replies
+        .into_iter()
+        .map(|reply| Waiting {
+            id: reply.id,
+            chat: reply.chat,
+            text: Some(reply.text),
+        })
+        .chain(view.access.into_iter().map(|request| Waiting {
+            id: request.id,
+            chat: request.chat,
+            text: None,
+        }))
+        .collect()
 }
 
 /// Everything waiting, each reply in full under the chat it goes to.
@@ -43,20 +61,7 @@ pub fn review(app: &mut App, ui: &mut egui::Ui) {
         });
     });
     ui.add_space(4.0);
-    let waiting: Vec<Waiting> = view
-        .replies
-        .into_iter()
-        .map(|reply| Waiting {
-            id: reply.id,
-            chat: reply.chat,
-            text: Some(reply.text),
-        })
-        .chain(view.access.into_iter().map(|request| Waiting {
-            id: request.id,
-            chat: request.chat,
-            text: None,
-        }))
-        .collect();
+    let waiting = waiting(view);
     if waiting.is_empty() {
         theme::paragraph(
             ui,
@@ -88,7 +93,8 @@ pub fn review(app: &mut App, ui: &mut egui::Ui) {
         });
 }
 
-fn item_card(app: &mut App, ui: &mut egui::Ui, item: Waiting) {
+/// One waiting reply in full, or one read request, with its answers.
+pub(crate) fn item_card(app: &mut App, ui: &mut egui::Ui, item: Waiting) {
     let palette = app.palette;
     let locale = app.locale;
     Frame::new()
@@ -223,18 +229,33 @@ pub fn info_access(app: &mut App, ui: &mut egui::Ui, chat: &str) {
         theme::regular(13.5),
         palette.secondary,
     );
-    let mut wanted = access;
-    switch_row(
+    access_switches(
         app,
         ui,
+        account,
+        chat,
+        access,
         &crate::i18n::gettext(locale, "Can read this chat"),
-        &mut wanted.read,
     );
+}
+
+/// The two switches for a chat's access, the second only while agents may
+/// read it, asking for any change as the owner's choice.
+pub(crate) fn access_switches(
+    app: &mut App,
+    ui: &mut egui::Ui,
+    account: crate::model::AccountId,
+    chat: &str,
+    access: AgentAccess,
+    read_label: &str,
+) {
+    let mut wanted = access;
+    switch_row(app, ui, read_label, &mut wanted.read);
     if access.read {
         switch_row(
             app,
             ui,
-            &crate::i18n::gettext(locale, "Replies go out without asking"),
+            &crate::i18n::gettext(app.locale, "Replies go out without asking"),
             &mut wanted.auto_send,
         );
     }

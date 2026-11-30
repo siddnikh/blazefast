@@ -16,6 +16,20 @@ pub fn load_or_create(store: &dyn CredentialStoreApi) -> Result<Zeroizing<String
     secret(store, TOKEN, "the MCP token")
 }
 
+/// A new token, saved over the old one, which stops working.
+pub fn replace(store: &dyn CredentialStoreApi) -> Result<Zeroizing<String>> {
+    let entry = store
+        .build(KEYRING_SERVICE, TOKEN, None)
+        .map_err(keyring_error)
+        .context("The OS keyring could not open the MCP token")?;
+    let value = generate("the MCP token")?;
+    entry
+        .set_secret(value.as_bytes())
+        .map_err(keyring_error)
+        .context("Could not save the MCP token in the OS keyring")?;
+    Ok(value)
+}
+
 /// The key chat and person handles are made with, made once per install.
 pub fn handle_key(store: &dyn CredentialStoreApi) -> Result<Zeroizing<[u8; 32]>> {
     let hex = secret(store, HANDLE_KEY, "the MCP handle key")?;
@@ -98,6 +112,16 @@ mod tests {
         assert!(valid(&first));
         let again = load_or_create(store.as_ref()).unwrap();
         assert_eq!(*first, *again);
+    }
+
+    #[test]
+    fn a_new_token_replaces_the_old_one() {
+        let store = keyring_core::mock::Store::new().unwrap();
+        let first = load_or_create(store.as_ref()).unwrap();
+        let second = replace(store.as_ref()).unwrap();
+        assert!(valid(&second));
+        assert_ne!(*first, *second);
+        assert_eq!(*load_or_create(store.as_ref()).unwrap(), *second);
     }
 
     #[test]

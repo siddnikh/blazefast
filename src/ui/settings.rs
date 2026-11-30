@@ -1008,7 +1008,7 @@ fn agent_section(app: &App) -> Section {
                 let label = crate::i18n::gettext(app.locale, "Copy setup command");
                 if theme::soft_button(ui, &palette, Some(Icon::Copy), &label, false).clicked() {
                     app.actions
-                        .push(Action::Agent(crate::mcp::AgentAction::CopySetup));
+                        .push(Action::Agent(crate::mcp::AgentAction::CopySetup(None)));
                 }
             },
         );

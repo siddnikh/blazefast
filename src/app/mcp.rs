@@ -42,6 +42,37 @@ impl App {
         }
     }
 
+    /// Opens or leaves the AI agents page. It takes the list column, as the
+    /// archive does, so the other things the column can show step aside.
+    pub(crate) fn show_agents_page(&mut self, show: bool) {
+        if show && !self.show_agents {
+            self.agents_page.token_shown = false;
+        }
+        self.show_agents = show;
+        if !show {
+            return;
+        }
+        self.sidebar_visible = true;
+        self.show_starred = false;
+        self.show_archived = false;
+        if self.locked_folder {
+            self.close_locked_folder();
+            self.search.clear();
+            self.search_hits.clear();
+        }
+        if !self.settings.mcp.agents_seen {
+            self.settings.mcp.agents_seen = true;
+            self.mark_settings_dirty();
+        }
+    }
+
+    /// Whether anything waits for the owner's answer.
+    pub(crate) fn agents_waiting(&self) -> bool {
+        let state = self.mcp.shared.state();
+        state.pending.waiting_replies().next().is_some()
+            || state.pending.waiting_access().next().is_some()
+    }
+
     /// The chat's name as this account's archive has it, never anything an
     /// agent wrote.
     pub(crate) fn agent_chat_name(&self, account: &AccountId, chat: &str) -> String {
@@ -169,7 +200,7 @@ impl App {
         }
         let action = match click {
             Click::More => AgentAction::Review,
-            Click::Copy => AgentAction::CopySetup,
+            Click::Copy => AgentAction::CopySetup(None),
             Click::Reply(slot, part) => {
                 let Some(reply) = self.mcp.slots.reply_at(slot, now).map(str::to_owned) else {
                     return true;
@@ -248,7 +279,37 @@ impl App {
                 self.dialog = Some(Dialog::AgentRequests);
                 self.actions.push(Action::ShowWindow);
             }
-            AgentAction::CopySetup => self.copy_mcp_setup(),
+            AgentAction::CopySetup(reach) => self.copy_mcp_setup(reach),
+            AgentAction::RevokeAll(account) => {
+                let allowed: Vec<_> = self
+                    .mcp
+                    .shared
+                    .state()
+                    .account(&account)
+                    .map(|entry| {
+                        entry
+                            .approved_chats()
+                            .map(|(chat, _)| chat.clone())
+                            .collect()
+                    })
+                    .unwrap_or_default();
+                for chat in allowed {
+                    self.set_agent_access(&account, &chat, AgentAccess::default());
+                }
+            }
+            AgentAction::NewToken => match self.mcp.new_token() {
+                Ok(()) => self.toast(
+                    crate::i18n::gettext(self.locale, "New token made. Set up your agents again.")
+                        .into_owned(),
+                ),
+                Err(error) => {
+                    log::warn!("could not replace the MCP token: {error:#}");
+                    self.toast(
+                        crate::i18n::gettext(self.locale, "The MCP token could not be replaced")
+                            .into_owned(),
+                    );
+                }
+            },
         }
     }
 
@@ -359,7 +420,7 @@ impl App {
 
     /// Puts the `claude mcp add` command on the clipboard. The window may be
     /// closed, so this goes to the system clipboard directly.
-    fn copy_mcp_setup(&mut self) {
+    fn copy_mcp_setup(&mut self, reach: Option<crate::mcp::Reach>) {
         let Some(port) = (match self.mcp.status {
             crate::mcp::Status::Running(port) => Some(port),
             _ => None,
@@ -380,10 +441,14 @@ impl App {
                 return;
             }
         };
-        let command = zeroize::Zeroizing::new(crate::mcp::setup_command(
-            &self.settings.mcp.url(port),
-            &token,
-        ));
+        let reach = reach.unwrap_or_else(|| self.settings.mcp.reach());
+        let Some(url) = self.settings.mcp.url(reach, port) else {
+            self.toast(
+                crate::i18n::gettext(self.locale, "Enter the tailnet name first").into_owned(),
+            );
+            return;
+        };
+        let command = zeroize::Zeroizing::new(crate::mcp::setup_command(&url, &token));
         let copied = arboard::Clipboard::new()
             .and_then(|mut clipboard| clipboard.set_text(command.as_str()));
         match copied {

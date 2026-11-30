@@ -12,7 +12,10 @@ use zeroize::Zeroizing;
 use super::handles::Handles;
 use super::hub::{AccountEntry, Shared};
 use super::tools::{self, Args};
-use super::{AgentApproval, AgentSender, server};
+use super::{
+    AgentApproval, AgentSender, DEFAULT_SERVE_PORT, MASK, McpSettings, Reach, masked_setup_command,
+    server, setup_command,
+};
 use crate::archive::{AgentAccess, Archive};
 use crate::backend::Command;
 use crate::model::{AccountId, Content, Delivery, MentionRef, Message};
@@ -784,4 +787,67 @@ fn the_server_refuses_any_origin_and_serves_clients_without_one() {
     ] {
         assert_eq!(status_with_origin(port, Some(origin)), "403", "{origin}");
     }
+}
+
+#[test]
+fn an_agent_on_this_machine_reaches_the_loopback_port() {
+    let settings = McpSettings::default();
+    assert_eq!(settings.reach(), Reach::Local);
+    assert_eq!(
+        settings.url(Reach::Local, 8765).as_deref(),
+        Some("http://127.0.0.1:8765/mcp")
+    );
+    assert_eq!(settings.url(Reach::Tailnet, 8765), None);
+}
+
+#[test]
+fn an_agent_on_the_tailnet_reaches_the_serve_port_under_the_tailnet_name() {
+    let settings = McpSettings {
+        allowed_host: Some(" mini.example.ts.net ".into()),
+        ..Default::default()
+    };
+    assert_eq!(settings.reach(), Reach::Tailnet);
+    assert_eq!(
+        settings.url(Reach::Tailnet, 8765).as_deref(),
+        Some("https://mini.example.ts.net:10443/mcp")
+    );
+    assert_eq!(
+        settings.serve_command(8765),
+        "tailscale serve --bg --https=10443 http://127.0.0.1:8765"
+    );
+    let moved = McpSettings {
+        serve_port: 8443,
+        ..settings
+    };
+    assert_eq!(
+        moved.url(Reach::Tailnet, 9000).as_deref(),
+        Some("https://mini.example.ts.net:8443/mcp")
+    );
+    assert_eq!(
+        moved.serve_command(9000),
+        "tailscale serve --bg --https=8443 http://127.0.0.1:9000"
+    );
+}
+
+#[test]
+fn the_shown_command_masks_the_token_and_the_copied_one_carries_it() {
+    let token = "ab".repeat(32);
+    let url = "http://127.0.0.1:8765/mcp";
+    let masked = masked_setup_command(url);
+    assert!(!masked.contains(&token));
+    assert_eq!(
+        masked,
+        "claude mcp add --transport http blazefast http://127.0.0.1:8765/mcp --header \"Authorization: Bearer ••••\""
+    );
+    let full = setup_command(url, &token);
+    assert_eq!(full.replace(&token, MASK), masked);
+}
+
+#[test]
+fn settings_from_before_the_page_keep_their_values_and_gain_defaults() {
+    let old: McpSettings =
+        serde_json::from_str(r#"{"enabled":true,"port":9000,"allowed_host":"a.ts.net"}"#).unwrap();
+    assert!(old.enabled && old.port == 9000);
+    assert_eq!(old.serve_port, DEFAULT_SERVE_PORT);
+    assert!(!old.agents_seen);
 }
