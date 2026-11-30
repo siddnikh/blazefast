@@ -383,6 +383,15 @@ codegen-units = 1
 strip = true
 panic = "abort"
 
+# Test builds to hand out: optimized, but without the release profile's
+# whole-program LTO and single codegen unit, so a rebuild after a change takes
+# a minute or two instead of nine to eighteen.
+[profile.preview]
+inherits = "release"
+lto = false
+codegen-units = 16
+incremental = true
+
 # Full debuginfo tripled link time and test-build time; CARGO_PROFILE_DEV_DEBUG=true restores it.
 [profile.dev]
 debug = "line-tables-only"
