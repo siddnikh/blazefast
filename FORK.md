@@ -80,11 +80,12 @@ Privacy & Security. Updates BlazeFast downloads itself carry no quarantine
 flag, so they should not need it again.
 
 **Screenshots** (`.github/workflows/screenshots.yml`) renders the chat, the
-AI agents page (top, bottom, and with a tailnet address) and Settings, dark
-and light, with `--demo-shot`. Pushes commit them to the `screenshots`
-branch: one folder per commit, `latest/`, and a README showing them, keeping
-the last 20 commits. The commit gets a `screenshots` status linking to its
-folder. Pull requests get the images as a run artifact.
+AI agents page (top, bottom, with a tailnet address, and its Advanced
+section) and Settings, dark and light, with `--demo-shot`. Pushes commit
+them to the `screenshots` branch: one folder per commit, `latest/`, and a
+README showing them, keeping the last 20 commits. The commit gets a
+`screenshots` status linking to its folder. Pull requests get the images as
+a run artifact.
 
 ### Signing secrets
 
