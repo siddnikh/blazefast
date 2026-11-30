@@ -18,7 +18,7 @@ pub const CONFIG: UpdateConfig = UpdateConfig {
         executable_names: &[],
         legacy_bundle_names: &[],
     },
-    // Upstream ZapFast's publisher keys, whose private halves this fork does
+    // Upstream BlazeFast's publisher keys, whose private halves this fork does
     // not hold: no release can verify against them, so nothing is installed.
     publisher_key: Some(include_str!("../assets/update-public-key.hex")),
     additional_publisher_keys: &[include_str!("../assets/update-public-key-next.hex")],

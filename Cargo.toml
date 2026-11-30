@@ -198,7 +198,7 @@ tokio-util = "0.7"
 # crate comes from the same revision: fastframe 0.18.0 on egui 0.37, plus a
 # dependency update and fastframe-scroll leaving the Linux touchpad scale to
 # egui-winit, until fastframe releases it. This fork's own fork of it adds a
-# headless loop the tray can wake, so a hidden ZapFast sleeps until an event
+# headless loop the tray can wake, so a hidden BlazeFast sleeps until an event
 # or a deadline instead of waking every 150 ms.
 # Bundled gettext catalogs: lookups and system language detection.
 fastframe-i18n = { git = "https://github.com/siddnikh/fastframe", rev = "1d1b458605840d94bf34087bbba66489df1880d3" }
@@ -219,10 +219,10 @@ fastframe-theme = { git = "https://github.com/siddnikh/fastframe", rev = "1d1b45
 fastframe-log = { git = "https://github.com/siddnikh/fastframe", rev = "1d1b458605840d94bf34087bbba66489df1880d3" }
 # The tray item: StatusNotifier on Linux, tray-icon on Windows and macOS.
 fastframe-tray = { git = "https://github.com/siddnikh/fastframe", rev = "1d1b458605840d94bf34087bbba66489df1880d3" }
-# Keeps ZapFast running without a window, remembers its geometry, recovers it
+# Keeps BlazeFast running without a window, remembers its geometry, recovers it
 # off screen, and brings it forward on niri.
 fastframe-shell = { git = "https://github.com/siddnikh/fastframe", rev = "1d1b458605840d94bf34087bbba66489df1880d3" }
-# Window chrome: centres the macOS traffic lights on ZapFast's own header and
+# Window chrome: centres the macOS traffic lights on BlazeFast's own header and
 # lets its headers move the window.
 fastframe-titlebar = { git = "https://github.com/siddnikh/fastframe", rev = "1d1b458605840d94bf34087bbba66489df1880d3" }
 # One running copy per user: the lock, and the channel a second launch uses.

@@ -26,7 +26,7 @@
 //! recognise at all (SVG), is deferred to egui_extras' own GifLoader,
 //! WebPLoader and SvgLoader, which keep rendering those unchanged.
 //! Those three stay as exposed to a pixel bomb of their own kind as before;
-//! ZapFast draws animated GIF/WebP through [`crate::animation`] (already
+//! BlazeFast draws animated GIF/WebP through [`crate::animation`] (already
 //! bounded), so in practice only still JPEG/PNG reach this path.
 
 use std::collections::HashMap;

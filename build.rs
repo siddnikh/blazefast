@@ -10,8 +10,8 @@ fn main() {
         let mut resource = winresource::WindowsResource::new();
         resource
             .set_icon("packaging/windows/blazefast.ico")
-            .set("ProductName", "ZapFast")
-            .set("FileDescription", "ZapFast");
+            .set("ProductName", "BlazeFast")
+            .set("FileDescription", "BlazeFast");
         if let Err(error) = resource.compile() {
             println!("cargo:warning=Windows resources not embedded: {error}");
         }

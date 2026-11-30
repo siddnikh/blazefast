@@ -135,7 +135,7 @@ impl App {
         if !self.account().settings.notifications {
             return;
         }
-        let title = crate::i18n::gettext(self.locale, "ZapFast").into_owned();
+        let title = crate::i18n::gettext(self.locale, "BlazeFast").into_owned();
         let body = crate::i18n::gettext(self.locale, "An AI agent is waiting for your answer.")
             .into_owned();
         let waker = self.waker.clone();

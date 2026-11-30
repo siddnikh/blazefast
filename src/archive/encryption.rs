@@ -46,7 +46,7 @@ struct Messages {
 
 const ARCHIVE: Messages = Messages {
     no_parent: "Archive has no parent directory",
-    open_entry: "The OS keyring could not open ZapFast's archive key",
+    open_entry: "The OS keyring could not open BlazeFast's archive key",
     invalid: "The archive key in the OS keyring is invalid",
     missing: "The archive is encrypted but its OS keyring key is missing. Restore the original keyring; the archive has not been changed",
     generate: "Could not generate an archive key",
@@ -65,7 +65,7 @@ const ARCHIVE: Messages = Messages {
 
 const SESSION: Messages = Messages {
     no_parent: "The device session has no parent directory",
-    open_entry: "The OS keyring could not open ZapFast's session key",
+    open_entry: "The OS keyring could not open BlazeFast's session key",
     invalid: "The session key saved in the OS keyring has the wrong length",
     missing: "The device session is encrypted but the OS keyring no longer holds its key. Restore the original keyring; the session has not been changed",
     generate: "Could not generate a session key",
@@ -181,7 +181,8 @@ pub(crate) fn copy_key_in(
             return Ok(());
         }
         Err(error) => {
-            return Err(keyring_error(error)).context("Unlock your OS keyring and restart ZapFast");
+            return Err(keyring_error(error))
+                .context("Unlock your OS keyring and restart BlazeFast");
         }
     };
     let new_entry = store
@@ -242,7 +243,7 @@ fn identity_for(kind: DatabaseKind, parent: &Path) -> Result<String> {
     ))
 }
 
-/// The OS keyring, for ZapFast's other secrets.
+/// The OS keyring, for BlazeFast's other secrets.
 pub fn credential_store() -> Result<std::sync::Arc<dyn CredentialStoreApi>> {
     platform_store()
 }
@@ -256,7 +257,7 @@ fn platform_store() -> Result<std::sync::Arc<dyn CredentialStoreApi>> {
     let store = windows_native_keyring_store::Store::new();
     Ok(store
         .map_err(keyring_error)
-        .context("Unlock your OS keyring and restart ZapFast")?
+        .context("Unlock your OS keyring and restart BlazeFast")?
         as std::sync::Arc<dyn CredentialStoreApi>)
 }
 
@@ -285,7 +286,7 @@ fn key_from_entry(
             create_key(kind, entry)
         }
         Err(error) => {
-            Err(keyring_error(error)).context("Unlock your OS keyring and restart ZapFast")
+            Err(keyring_error(error)).context("Unlock your OS keyring and restart BlazeFast")
         }
     }
 }

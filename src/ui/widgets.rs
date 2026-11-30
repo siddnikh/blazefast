@@ -1179,14 +1179,15 @@ pub fn switch(ui: &mut Ui, palette: &Palette, on: &mut bool) -> egui::Response {
     response.on_hover_cursor(egui::CursorIcon::PointingHand)
 }
 
-/// The author's website, linked from the credit line.
+/// The website of ZapFast's author, linked from the credit line.
 pub const AUTHOR_URL: &str = "https://paolino.me";
 
-/// "Built with love by Carmine Paolino", with the name linking to
-/// [`AUTHOR_URL`]. Returns whether the name was clicked.
+/// "BlazeFast is a fork of ZapFast by Carmine Paolino", with the name linking
+/// to [`AUTHOR_URL`]. Returns whether the name was clicked.
 pub fn credit(ui: &mut Ui, palette: &Palette, locale: crate::i18n::Locale) -> bool {
-    // Translators: {name} is replaced by the author's name, shown as a link.
-    let sentence = crate::i18n::gettext(locale, "Built with love by {name}");
+    // Translators: {name} is replaced by the name of ZapFast's author, shown
+    // as a link. Keep BlazeFast and ZapFast as they are.
+    let sentence = crate::i18n::gettext(locale, "BlazeFast is a fork of ZapFast by {name}");
     let (before, after) = sentence.split_once("{name}").unwrap_or((&sentence, ""));
     let mut clicked = false;
     ui.horizontal_wrapped(|ui| {
@@ -1584,9 +1585,9 @@ pub fn bubble_shape(
 /// The text size Messages lays its balloons out for on the Mac: ChatKit's
 /// `CKUIBehaviorMac.balloonTextFont` is the 13 pt system font.
 pub const MESSAGES_TEXT_SIZE: f32 = 13.0;
-/// The size of a message's text in ZapFast, every theme alike.
+/// The size of a message's text in BlazeFast, every theme alike.
 pub const MESSAGE_TEXT_SIZE: f32 = 14.5;
-/// How much larger than Messages' own a ZapFast balloon is drawn: its
+/// How much larger than Messages' own a BlazeFast balloon is drawn: its
 /// geometry keeps Apple's proportions to the text it holds.
 pub const MESSAGES_SCALE: f32 = MESSAGE_TEXT_SIZE / MESSAGES_TEXT_SIZE;
 
@@ -1697,7 +1698,7 @@ pub mod balloon {
     /// The tallest balloon still drawn as a single line. Messages picks the
     /// image by its line count: one line of its 13 pt text is 29.3 points
     /// high with the 7 point insets above and below it
-    /// (`CKUIBehaviorMac.textBalloonPillContentInsets`), two are 44.6; ZapFast
+    /// (`CKUIBehaviorMac.textBalloonPillContentInsets`), two are 44.6; BlazeFast
     /// splits the difference.
     pub const SINGLE_LINE_MAX: f32 = 37.0;
 }
@@ -2857,7 +2858,7 @@ mod tests {
 
     /// The balloon grows with the text it holds: at twice the scale, a body
     /// twice the size has a tail reaching twice as far and four times the
-    /// area. ZapFast's scale is its text size over Messages' 13 points.
+    /// area. BlazeFast's scale is its text size over Messages' 13 points.
     #[test]
     fn messages_balloons_scale_with_text_size() {
         assert_eq!(MESSAGES_SCALE, MESSAGE_TEXT_SIZE / MESSAGES_TEXT_SIZE);

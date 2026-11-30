@@ -1,9 +1,9 @@
-# Polish translation of ZapFast.
-# Distributed under the same MIT license as ZapFast.
+# Polish translation of BlazeFast.
+# Distributed under the same MIT license as BlazeFast.
 msgid ""
 msgstr ""
-"Project-Id-Version: ZapFast\n"
-"Report-Msgid-Bugs-To: https://github.com/crmne/zapfast/issues/new?template=translation.yml\n"
+"Project-Id-Version: BlazeFast\n"
+"Report-Msgid-Bugs-To: https://github.com/siddnikh/blazefast/issues/new?template=translation.yml\n"
 "POT-Creation-Date: 2026-11-01 20:11+0100\n"
 "PO-Revision-Date: 2026-11-24 15:29+0100\n"
 "Last-Translator: TypowyPiteR\n"
@@ -598,8 +598,8 @@ msgid "You left this channel"
 msgstr "Nie należysz już do tego kanału"
 
 #: src/ui/conversation.rs:1530
-msgid "Channels are read-only in ZapFast"
-msgstr "Kanały są w ZapFast tylko do odczytu"
+msgid "Channels are read-only in BlazeFast"
+msgstr "Kanały są w BlazeFast tylko do odczytu"
 
 #: src/ui/conversation.rs:1553
 msgid "You left this group"
@@ -1053,18 +1053,18 @@ msgstr "Skonfiguruj czaty chronione"
 #: src/ui/dialogs.rs:358
 msgid ""
 "Choose a local code to open the Locked tab. It is separate from your phone's "
-"code. This hides chats in ZapFast, it does not add another encryption layer."
+"code. This hides chats in BlazeFast, it does not add another encryption layer."
 msgstr ""
 "Ustaw lokalny kod do otwierania karty Chronione. Jest niezależny od kodu na "
-"telefonie. Ukrywa czaty w ZapFast, ale nie dodaje kolejnej warstwy "
+"telefonie. Ukrywa czaty w BlazeFast, ale nie dodaje kolejnej warstwy "
 "szyfrowania."
 
 #: src/ui/dialogs.rs:363
 msgid ""
-"Enter your local ZapFast code. Leaving the Locked tab or closing the window "
+"Enter your local BlazeFast code. Leaving the Locked tab or closing the window "
 "locks it again."
 msgstr ""
-"Wpisz swój lokalny kod ZapFast. Opuszczenie karty Chronione lub zamknięcie "
+"Wpisz swój lokalny kod BlazeFast. Opuszczenie karty Chronione lub zamknięcie "
 "okna ponownie ją zamyka."
 
 #: src/ui/dialogs.rs:374
@@ -1099,12 +1099,12 @@ msgstr "Chronić ten czat?"
 msgid ""
 "This moves the chat to the Locked tab, hiding it from the normal chat list, "
 "search, unread badges, and notifications. The lock status also syncs to your "
-"phone. Open Locked with a separate local ZapFast code to read it."
+"phone. Open Locked with a separate local BlazeFast code to read it."
 msgstr ""
 "Czat zostanie przeniesiony do karty Chronione i zniknie ze zwykłej listy "
 "czatów, wyszukiwania, liczników nieprzeczytanych i powiadomień. Stan ochrony "
 "synchronizuje się też z telefonem. Aby go czytać, otwórz kartę Chronione "
-"osobnym lokalnym kodem ZapFast."
+"osobnym lokalnym kodem BlazeFast."
 
 #: src/ui/dialogs.rs:489
 msgid "New chat"
@@ -1323,15 +1323,15 @@ msgstr "Zacząć od nowa?"
 
 #: src/ui/dialogs.rs:1446
 msgid ""
-"ZapFast keeps your unreadable archive as a separate file, creates a new one, "
+"BlazeFast keeps your unreadable archive as a separate file, creates a new one, "
 "and asks you to link again. Linking again brings back recent history from "
-"your phone. Afterwards, remove the old ZapFast entry under Linked devices on "
+"your phone. Afterwards, remove the old BlazeFast entry under Linked devices on "
 "your phone."
 msgstr ""
-"ZapFast zachowa nieczytelne archiwum jako osobny plik, utworzy nowe i "
+"BlazeFast zachowa nieczytelne archiwum jako osobny plik, utworzy nowe i "
 "poprosi o ponowne połączenie komputera z telefonem. Po ponownym połączeniu "
 "wróci niedawna historia z telefonu. Potem usuń na telefonie stary wpis "
-"ZapFast na liście Połączone urządzenia."
+"BlazeFast na liście Połączone urządzenia."
 
 #: src/ui/dialogs.rs:1450
 msgid ""
@@ -1667,9 +1667,9 @@ msgstr "Własny pasek tytułu"
 
 #: src/ui/settings.rs:422
 msgid ""
-"Draw ZapFast's own title bar and window buttons instead of the desktop's."
+"Draw BlazeFast's own title bar and window buttons instead of the desktop's."
 msgstr ""
-"Rysuj własny pasek tytułu i przyciski okna ZapFast zamiast tych pulpitu."
+"Rysuj własny pasek tytułu i przyciski okna BlazeFast zamiast tych pulpitu."
 
 #: src/ui/settings.rs:428 src/ui/rail.rs:293
 msgid "Chats"
@@ -1807,9 +1807,9 @@ msgstr "Zarządzaj"
 
 #: src/ui/settings.rs:615
 msgid ""
-"Could not load your account privacy. Trying again when ZapFast reconnects."
+"Could not load your account privacy. Trying again when BlazeFast reconnects."
 msgstr ""
-"Nie udało się wczytać prywatności konta. Nowa próba, gdy ZapFast znów się "
+"Nie udało się wczytać prywatności konta. Nowa próba, gdy BlazeFast znów się "
 "połączy."
 
 #: src/ui/settings.rs:620
@@ -1849,8 +1849,8 @@ msgid "Check for updates"
 msgstr "Sprawdzaj aktualizacje"
 
 #: src/ui/settings.rs:703
-msgid "Asks GitHub once a day, sending only the ZapFast version."
-msgstr "Raz dziennie odpytuje GitHub, wysyłając tylko wersję ZapFast."
+msgid "Asks GitHub once a day, sending only the BlazeFast version."
+msgstr "Raz dziennie odpytuje GitHub, wysyłając tylko wersję BlazeFast."
 
 #: src/ui/settings.rs:708
 msgid "Download updates automatically"
@@ -1859,10 +1859,10 @@ msgstr "Pobieraj aktualizacje automatycznie"
 #: src/ui/settings.rs:711
 msgid ""
 "You still choose when to restart. Package managers and Flatpak update "
-"ZapFast themselves."
+"BlazeFast themselves."
 msgstr ""
 "Nadal Ty decydujesz, kiedy uruchomić ponownie. Menedżery pakietów i Flatpak "
-"aktualizują ZapFast samodzielnie."
+"aktualizują BlazeFast samodzielnie."
 
 #: src/ui/settings.rs:724
 #, rust-format
@@ -2012,10 +2012,10 @@ msgstr "Blokuj po"
 
 #: src/ui/settings.rs:952
 msgid ""
-"Time without using ZapFast, also counted while it is in the tray. "
+"Time without using BlazeFast, also counted while it is in the tray. "
 "Ctrl+Shift+L locks it at once."
 msgstr ""
-"Czas bez korzystania z ZapFast, liczony też wtedy, gdy jest w zasobniku. "
+"Czas bez korzystania z BlazeFast, liczony też wtedy, gdy jest w zasobniku. "
 "Ctrl+Shift+L blokuje natychmiast."
 
 #: src/ui/settings.rs:994
@@ -2435,26 +2435,27 @@ msgstr "Przychodzące połączenie"
 #: src/app/calls.rs:620
 #, rust-format
 msgid ""
-"{caller} is calling {group}. ZapFast can't join group calls yet: answer on "
+"{caller} is calling {group}. BlazeFast can't join group calls yet: answer on "
 "your phone."
 msgstr ""
-"{caller} dzwoni do grupy {group}. ZapFast nie obsługuje jeszcze połączeń "
+"{caller} dzwoni do grupy {group}. BlazeFast nie obsługuje jeszcze połączeń "
 "grupowych: odbierz na telefonie."
 
 #: src/app/calls.rs:628
 #, rust-format
 msgid ""
-"{caller} is calling you and others. ZapFast can't join group calls yet: "
+"{caller} is calling you and others. BlazeFast can't join group calls yet: "
 "answer on your phone."
 msgstr ""
-"{caller} dzwoni do Ciebie i innych. ZapFast nie obsługuje jeszcze połączeń "
+"{caller} dzwoni do Ciebie i innych. BlazeFast nie obsługuje jeszcze połączeń "
 "grupowych: odbierz na telefonie."
 
-#. Translators: {name} is replaced by the author's name, shown as a link.
+#. Translators: {name} is replaced by the name of ZapFast's author, shown
+#. as a link. Keep BlazeFast and ZapFast as they are.
 #: src/ui/widgets.rs:1178
 #, rust-format
-msgid "Built with love by {name}"
-msgstr "Stworzone z miłością przez {name}"
+msgid "BlazeFast is a fork of ZapFast by {name}"
+msgstr "BlazeFast to fork ZapFast autorstwa {name}"
 
 #: src/ui/message_info.rs:44
 msgid "This message is no longer available."
@@ -2596,9 +2597,9 @@ msgstr ""
 "komputera. Poproś kogoś z grupy, aby do niej zadzwonił, i odbierz tutaj."
 
 #: src/app.rs:4907 src/app.rs:8029
-msgid "ZapFast can't join group calls yet: open the link on your phone."
+msgid "BlazeFast can't join group calls yet: open the link on your phone."
 msgstr ""
-"ZapFast nie obsługuje jeszcze połączeń grupowych: otwórz link na telefonie."
+"BlazeFast nie obsługuje jeszcze połączeń grupowych: otwórz link na telefonie."
 
 #: src/app.rs:4913
 msgid "Connect to WhatsApp to change disappearing messages."
@@ -2635,8 +2636,8 @@ msgstr ""
 "ponownie"
 
 #: src/app.rs:4980
-msgid "WhatsApp updated this chat, but ZapFast could not save the change"
-msgstr "WhatsApp zaktualizował ten czat, ale ZapFast nie mógł zapisać zmiany"
+msgid "WhatsApp updated this chat, but BlazeFast could not save the change"
+msgstr "WhatsApp zaktualizował ten czat, ale BlazeFast nie mógł zapisać zmiany"
 
 #: src/app.rs:5068
 msgid "Connecting"
@@ -2647,8 +2648,8 @@ msgid "Unblock this contact to send messages."
 msgstr "Odblokuj ten kontakt, aby wysyłać wiadomości."
 
 #: src/app.rs:5740
-msgid "Not sent: ZapFast is not connected to WhatsApp."
-msgstr "Nie wysłano: ZapFast nie jest połączony z WhatsApp."
+msgid "Not sent: BlazeFast is not connected to WhatsApp."
+msgstr "Nie wysłano: BlazeFast nie jest połączony z WhatsApp."
 
 #: src/app.rs:5744
 msgid ""
@@ -2678,8 +2679,8 @@ msgstr "Wysyłanie pakietu naklejek…"
 
 #: src/app.rs:9279 src/ui/labels.rs:257
 #, rust-format
-msgid "You have {limit} labels, the most ZapFast keeps."
-msgstr "Masz {limit} etykiet, czyli maksimum, jakie ZapFast przechowuje."
+msgid "You have {limit} labels, the most BlazeFast keeps."
+msgstr "Masz {limit} etykiet, czyli maksimum, jakie BlazeFast przechowuje."
 
 #: src/app.rs:9446
 msgid "No chat open"
@@ -3166,8 +3167,8 @@ msgid "Play motion photo"
 msgstr "Odtwórz zdjęcie ruchome"
 
 #: src/ui/image_preview.rs:738
-msgid "This image could not be displayed in ZapFast."
-msgstr "Nie udało się wyświetlić tego obrazu w ZapFast."
+msgid "This image could not be displayed in BlazeFast."
+msgstr "Nie udało się wyświetlić tego obrazu w BlazeFast."
 
 #: src/ui/image_preview.rs:741
 msgid "Open externally"
@@ -3178,8 +3179,8 @@ msgid "Play or pause the video"
 msgstr "Odtwórz lub wstrzymaj wideo"
 
 #: src/ui/lock.rs:17
-msgid "ZapFast is locked"
-msgstr "ZapFast jest zablokowany"
+msgid "BlazeFast is locked"
+msgstr "BlazeFast jest zablokowany"
 
 #: src/ui/lock.rs:23
 msgid "Unlinking this computer…"
@@ -3567,8 +3568,8 @@ msgstr "Wczytywanie historii czatu…"
 
 #: src/ui/mod.rs:579
 #, rust-format
-msgid "ZapFast {version} is available"
-msgstr "ZapFast {version} jest dostępny"
+msgid "BlazeFast {version} is available"
+msgstr "BlazeFast {version} jest dostępny"
 
 #: src/ui/mod.rs:596
 #, rust-format
@@ -3858,8 +3859,8 @@ msgid "Participant details are not available yet"
 msgstr "Szczegóły uczestników nie są jeszcze dostępne"
 
 #: src/ui/update.rs:25 src/ui/update.rs:38
-msgid "Update ZapFast"
-msgstr "Zaktualizuj ZapFast"
+msgid "Update BlazeFast"
+msgstr "Zaktualizuj BlazeFast"
 
 #: src/ui/update.rs:49
 msgid "Close update"
@@ -3888,11 +3889,11 @@ msgstr "Gotowe do instalacji"
 
 #: src/ui/update.rs:113
 msgid ""
-"Finish any unsent messages or recordings before restarting. ZapFast will "
+"Finish any unsent messages or recordings before restarting. BlazeFast will "
 "briefly disconnect, then reconnect automatically."
 msgstr ""
 "Dokończ pisanie wiadomości i nagrywanie przed ponownym uruchomieniem. "
-"ZapFast na chwilę się rozłączy, a potem automatycznie połączy ponownie."
+"BlazeFast na chwilę się rozłączy, a potem automatycznie połączy ponownie."
 
 #: src/ui/update.rs:121
 msgid "Restart to update"
@@ -4022,8 +4023,8 @@ msgstr "Pokazuj na pasku menu"
 
 # Translated ahead of the template
 #: src/ui/settings.rs:676
-msgid "Closing the window keeps ZapFast in the Dock. Quit with Ctrl+Q."
-msgstr "Zamknięcie okna pozostawia ZapFast w Docku. Zakończ przez Ctrl+Q."
+msgid "Closing the window keeps BlazeFast in the Dock. Quit with Ctrl+Q."
+msgstr "Zamknięcie okna pozostawia BlazeFast w Docku. Zakończ przez Ctrl+Q."
 
 # Translated ahead of the template
 #: src/ui/info.rs:1160
