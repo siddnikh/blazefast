@@ -18,11 +18,14 @@ use crate::paths::AccountDirs;
 pub(crate) mod picture_edit;
 
 // Re-exported so the picker can detect pasted Signal pack links.
+mod agent_sender;
 mod read_sync;
 pub(crate) mod sticker_import;
 mod sticker_maker;
 pub(crate) mod sticker_store;
 mod worker;
+
+pub use agent_sender::AgentSender;
 pub use worker::{PINNED_CHATS, PLUS_PINNED_CHATS, host_owned_presence};
 
 /// Result of a deletion request, without protocol errors crossing the bridge.
@@ -219,6 +222,22 @@ pub enum Command {
         mentions: Vec<String>,
         /// A preview built here for the first link in `text`.
         preview: Option<crate::model::ComposedPreview>,
+    },
+    /// Sets what AI agents may do in a chat. Only the owner's own choices in
+    /// the window or the menu-bar item send it.
+    SetAgentAccess {
+        chat: ChatId,
+        access: crate::archive::AgentAccess,
+    },
+    /// Sends an AI agent's reply as plain text, and answers on `reply` alone:
+    /// nothing returns to the composer, and no mention, preview or draft is
+    /// touched. The worker checks the chat's permissions again itself.
+    AgentSendText {
+        chat: ChatId,
+        text: String,
+        quoting: Option<String>,
+        approval: crate::mcp::AgentApproval,
+        reply: crate::mcp::SendReply,
     },
     /// Reads the page behind a link in the composer; answered by
     /// [`Event::LinkPreview`]. A newer request replaces an unfinished one.
@@ -1371,6 +1390,10 @@ pub enum Event {
         paths: Vec<PathBuf>,
         documents: bool,
     },
+    /// The chats AI agents may read, as the archive holds them now.
+    AgentAccess(Vec<(ChatId, crate::archive::AgentAccess)>),
+    /// Whether locked chats are known, so agents may be shown anything.
+    AgentReady(bool),
     /// Live incoming message for desktop notification.
     Incoming {
         chat: ChatId,
@@ -1970,6 +1993,11 @@ impl Backend {
             let _ = events.send(event);
             self.demo_waker.wake();
         }
+    }
+
+    /// The handle an AI agent's automatic sends go through.
+    pub fn agent_sender(&self) -> AgentSender {
+        AgentSender::new(self.commands.clone())
     }
 
     pub fn poll(&self) -> Vec<Event> {

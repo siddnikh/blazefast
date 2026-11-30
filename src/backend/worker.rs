@@ -38,6 +38,7 @@ use whatsapp_rust::wacore_binary::jid::JidExt;
 use whatsapp_rust::waproto::buffa::Message as _;
 use whatsapp_rust::{MediaRetryResult, MediaReuploadRequest};
 
+mod agent;
 mod archive_chats;
 mod blocking;
 mod bot_replies;
@@ -999,6 +1000,7 @@ pub async fn run(
                 .set_meta(star_recovery::STARS_RECOVERED, "complete")
                 .is_ok());
     let mut worker = Worker {
+        agent: Default::default(),
         cache_drops_after_commit: Default::default(),
         privacy_ready: privacy_confirmed,
         privacy_confirmed,
@@ -1139,6 +1141,7 @@ pub async fn run(
     let mut wa_events = wa_events;
     let mut tick = tokio::time::interval(link_watch::CHECK_INTERVAL);
     'commands: loop {
+        worker.sync_agent_state();
         let deadline = worker.sync_deadline;
         // Cloned before the select so its branches never borrow the worker: a live call is the only
         // thing that gives either of these a receiver.
@@ -1220,6 +1223,7 @@ pub async fn run(
                 worker.emit_chats();
             }
             _ = tick.tick() => {
+                worker.refresh_agent_access();
                 worker.watch_link();
                 worker.reveal_unconfirmed_after_grace();
                 worker.settle_presence();
@@ -1508,6 +1512,7 @@ enum AwaitingAck {
 }
 
 struct Worker {
+    agent: agent::AgentState,
     /// Cached files whose removal waits for the open archive batch to
     /// commit: should it roll back, their messages still point at them.
     cache_drops_after_commit: std::sync::Mutex<Vec<std::path::PathBuf>>,
@@ -7418,6 +7423,25 @@ impl Worker {
 
     /// Applies a UI or task command after checking current send permissions.
     async fn handle_command(&mut self, command: Command) {
+        // An agent's send is checked and answered on its own reply channel:
+        // the gate below would hand a refusal to the composer.
+        let command = match command {
+            Command::AgentSendText {
+                chat,
+                text,
+                quoting,
+                approval,
+                reply,
+            } => {
+                let _ = reply.send(self.agent_send_text(chat, text, quoting, approval));
+                return;
+            }
+            Command::SetAgentAccess { chat, access } => {
+                self.set_agent_access(chat, access);
+                return;
+            }
+            command => command,
+        };
         let destination = match &command {
             Command::SendText { chat, .. }
             | Command::ReplyInteractive { chat, .. }
@@ -7465,6 +7489,8 @@ impl Worker {
             return;
         }
         match command {
+            // Answered before the gate above.
+            Command::AgentSendText { .. } | Command::SetAgentAccess { .. } => {}
             Command::FetchBlocklist => self.fetch_blocklist(),
             Command::SetBlocked { chat, blocked } => self.set_blocked(chat, blocked),
             Command::BlocklistFetched { generation, result } => {
@@ -9816,30 +9842,41 @@ impl Worker {
         mentions: Vec<String>,
         preview: Option<crate::model::ComposedPreview>,
     ) {
-        let (context, shown) = match self.quote_target(&chat, quoting.as_ref()) {
-            Ok(Some((context, shown))) => (Some(context), Some(shown)),
-            Ok(None) => (None, None),
-            Err(reason) => {
-                self.refuse(chat, quoting, Unsent::Text(text), reason);
-                return;
-            }
-        };
-        let (Some(client), Some(jid)) = (self.connected_client(), Self::jid_of(&chat)) else {
-            self.refuse(chat, quoting, Unsent::Text(text), Refusal::Offline);
-            return;
-        };
         let mut mentions = mentions;
         if self.wants_mention_all(&chat, &text) {
             crate::mentions::push_everyone_id(&mut mentions);
         }
-        let (mut message, content, thumbnail) =
-            self.compose_text(text, context, &mentions, preview);
-        let expiration = self.apply_ephemeral(&chat, &mut message);
-        let mentions = self.mentions_of(&mentions);
+        if let Err(reason) =
+            self.dispatch_text(&chat, text.clone(), quoting.as_ref(), &mentions, preview)
+        {
+            self.refuse(chat, quoting, Unsent::Text(text), reason);
+        }
+    }
+
+    /// Files and sends text, returning the new message's id. Nothing is
+    /// filed or sent when it is refused.
+    fn dispatch_text(
+        &mut self,
+        chat: &str,
+        text: String,
+        quoting: Option<&crate::model::ReplyTarget>,
+        mentions: &[String],
+        preview: Option<crate::model::ComposedPreview>,
+    ) -> Result<String, Refusal> {
+        let (context, shown) = match self.quote_target(chat, quoting)? {
+            Some((context, shown)) => (Some(context), Some(shown)),
+            None => (None, None),
+        };
+        let (Some(client), Some(jid)) = (self.connected_client(), Self::jid_of(chat)) else {
+            return Err(Refusal::Offline);
+        };
+        let (mut message, content, thumbnail) = self.compose_text(text, context, mentions, preview);
+        let expiration = self.apply_ephemeral(chat, &mut message);
+        let mentions = self.mentions_of(mentions);
         let id = client.generate_message_id().into_string();
         let row = Message {
             id: id.clone(),
-            chat: chat.clone(),
+            chat: chat.to_owned(),
             sender: self.me(),
             sender_name: None,
             from_me: true,
@@ -9860,13 +9897,14 @@ impl Worker {
         tokio::spawn(send_outgoing(
             client,
             self.commands.clone(),
-            chat,
+            chat.to_owned(),
             jid,
-            id,
+            id.clone(),
             message,
             expiration,
             None,
         ));
+        Ok(id)
     }
 
     /// Builds the outgoing body, its stored content and thumbnail. A preview
@@ -20702,6 +20740,7 @@ mod receipt_tests {
         let root =
             std::env::temp_dir().join(format!("zapfast-worker-test-{}-{n}", std::process::id()));
         let worker = Worker {
+            agent: Default::default(),
             cache_drops_after_commit: Default::default(),
             privacy_ready: true,
             privacy_confirmed: true,
