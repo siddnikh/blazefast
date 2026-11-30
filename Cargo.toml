@@ -201,56 +201,56 @@ tokio-util = "0.7"
 # headless loop the tray can wake, so a hidden BlazeFast sleeps until an event
 # or a deadline instead of waking every 150 ms.
 # Bundled gettext catalogs: lookups and system language detection.
-fastframe-i18n = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-i18n = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # The icons! table, a loader that survives reduce_texture_memory, and the Lucide
 # icons shared with Spotifast.
-fastframe-icons = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-icons = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # The platform's interface font (Inter where there is none), and installed
 # fonts for other scripts.
-fastframe-fonts = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-fonts = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Colour emoji in the platform's own style, with the bundled Noto behind
 # them, drawn off the interface thread.
-fastframe-emoji = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-emoji = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Follows the desktop's hinting and glyph coverage, live through the portal.
-fastframe-text = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786", features = ["watch"] }
+fastframe-text = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9", features = ["watch"] }
 # Palette files, the shared presets, and following Omarchy's theme live.
-fastframe-theme = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-theme = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Logs to stderr and a per-run file, and records panics without their payload.
-fastframe-log = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-log = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # The tray item: StatusNotifier on Linux, tray-icon on Windows and macOS.
-fastframe-tray = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-tray = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Keeps BlazeFast running without a window, remembers its geometry, recovers it
 # off screen, and brings it forward on niri.
-fastframe-shell = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-shell = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Window chrome: centres the macOS traffic lights on BlazeFast's own header and
 # lets its headers move the window.
-fastframe-titlebar = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-titlebar = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # One running copy per user: the lock, and the channel a second launch uses.
-fastframe-instance = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-instance = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # The wheel step, and on Linux touchpad scale, glide and axis lock.
-fastframe-scroll = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-scroll = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # The desktop entry name (Flatpak-aware), the GNOME check, and GNOME's clock
 # format through the desktop portal.
-fastframe-desktop = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-desktop = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Process-wide Dock icon and unread badge, plus the Windows taskbar overlay.
-fastframe-dock = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-dock = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Starting in the tray at login: XDG autostart or the background portal,
 # SMAppService with the bundled agent, the Windows Run key.
-fastframe-autostart = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-autostart = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # One native notification API for delivery, permissions, clicks and withdrawal.
-fastframe-notifications = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-notifications = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Sleep and wake as the system reports them, so the link reconnects after a
 # wake (Linux and Windows).
-fastframe-power = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-power = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Saves that are never half written: settings and the chosen wallpaper.
-fastframe-file = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-file = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Every sound and recording: one device stream that idles while nothing plays,
 # follows the default device and reopens after failures. On Linux it plays to
 # PipeWire or PulseAudio itself, so Linux builds need libpipewire's headers and
 # clang.
-fastframe-audio = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786" }
+fastframe-audio = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9" }
 # Self-update from GitHub releases with signed checksums, a helper and rollback.
-fastframe-update = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786", features = ["reqwest"] }
+fastframe-update = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9", features = ["reqwest"] }
 
 [patch.crates-io]
 # crmne/egui apps-0.37, shared with Spotifast, RekordFlash and TonePush: egui
@@ -408,4 +408,4 @@ opt-level = 2
 [build-dependencies]
 # Compiles the PO catalogs to Rust, leaving out unfinished entries. Ordinary
 # builds do not need gettext tools.
-fastframe-i18n = { git = "https://github.com/siddnikh/fastframe", rev = "9c7af3090dfd73fa635276daaaa6266b785ee786", features = ["build"] }
+fastframe-i18n = { git = "https://github.com/siddnikh/fastframe", rev = "128b94c68504bc316f5dbc52ba1a184e7863e2d9", features = ["build"] }
