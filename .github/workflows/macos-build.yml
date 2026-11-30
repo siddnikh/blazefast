@@ -257,9 +257,11 @@ jobs:
           BlazeFast $VERSION, built from $short ($GITHUB_REF_NAME). Universal: runs natively on Apple silicon and Intel Macs.
 
           Signed with the self-signed BlazeFast Development certificate, not by Apple. The first time, macOS blocks the launch: open System Settings > Privacy & Security and click Open Anyway. Development builds update themselves to newer development builds from Settings, keeping your linked account, chats and Keychain access.
-
-          Screenshots of this commit: $shots
           EOF
+          # Screenshots are rendered only for pushes to mcp.
+          if [ "$CHANNEL" = dev ]; then
+            printf '\nScreenshots of this commit: %s\n' "$shots" >> "$RUNNER_TEMP/notes.md"
+          fi
           # A pushed tag already names its commit; only a dev tag is new.
           target=()
           if [ "$CHANNEL" = dev ]; then
