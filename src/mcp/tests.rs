@@ -851,3 +851,143 @@ fn settings_from_before_the_page_keep_their_values_and_gain_defaults() {
     assert_eq!(old.serve_port, DEFAULT_SERVE_PORT);
     assert!(!old.agents_seen);
 }
+
+fn media(mime: &str, size: u64, path: Option<PathBuf>) -> crate::model::Media {
+    crate::model::Media {
+        mime: mime.to_owned(),
+        size,
+        width: None,
+        height: None,
+        album: None,
+        path,
+        state: Default::default(),
+    }
+}
+
+/// Files an attachment message in `chat`, its raw protobuf standing in with
+/// the words a leak would show.
+fn file_attachment(fixture: &Fixture, chat: &str, id: &str, content: Content) {
+    let mut row = message(chat, id, crate::util::now() - 30, "");
+    row.content = content;
+    fixture
+        .archive
+        .insert_message(&row, Some(b"direct_path mediaKey /v/t62.7118-24/secret"))
+        .unwrap();
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn attachments_are_described_without_paths_or_keys() {
+    let fixture = fixture();
+    let downloaded = fixture._dir.path().join("photo.jpg");
+    std::fs::write(&downloaded, b"jpeg").unwrap();
+    let mut photo = media("image/jpeg", 2048, Some(downloaded.clone()));
+    photo.width = Some(800);
+    photo.height = Some(600);
+    file_attachment(
+        &fixture,
+        OPEN,
+        "img",
+        Content::Image {
+            caption: Some("Beach".into()),
+            media: photo,
+            motion: None,
+        },
+    );
+    file_attachment(
+        &fixture,
+        OPEN,
+        "doc",
+        Content::Document {
+            media: media(
+                "application/pdf",
+                10_000,
+                Some(fixture._dir.path().join("gone.pdf")),
+            ),
+            file_name: "../../etc/Invoice.pdf".into(),
+            caption: None,
+            pages: Some(3),
+        },
+    );
+    file_attachment(
+        &fixture,
+        OPEN,
+        "ptt",
+        Content::Audio {
+            media: media("audio/ogg; codecs=opus", 5000, None),
+            seconds: Some(7),
+            voice_note: true,
+            waveform: Vec::new(),
+        },
+    );
+    let carousel = crate::model::InteractiveCard {
+        carousel: vec![
+            crate::model::InteractiveCard::default(),
+            crate::model::InteractiveCard {
+                image: Some(media("image/jpeg", 100, None)),
+                ..Default::default()
+            },
+        ],
+        ..Default::default()
+    };
+    file_attachment(
+        &fixture,
+        OPEN,
+        "cards",
+        Content::Interactive {
+            text: "Offers".into(),
+            card: Some(Box::new(carousel)),
+        },
+    );
+
+    let read = call(&fixture, "read_messages", json!({ "chat": h(OPEN) }))
+        .await
+        .unwrap();
+    let text = read.to_string();
+    for leak in [
+        "direct_path",
+        "mediaKey",
+        "/v/t62",
+        "/Users/",
+        "/tmp",
+        "/private/",
+        "photo.jpg",
+        "gone.pdf",
+        "path",
+    ] {
+        assert!(!text.contains(leak), "{leak} leaked: {text}");
+    }
+    let by_id = |id: &str| {
+        read["messages"]
+            .as_array()
+            .unwrap()
+            .iter()
+            .find(|message| message["id"] == id)
+            .unwrap()["attachments"]
+            .clone()
+    };
+    let image = &by_id("img")[0];
+    assert_eq!(image["kind"], "image");
+    assert_eq!(image["mime_type"], "image/jpeg");
+    assert_eq!(image["size_bytes"], 2048);
+    assert_eq!(image["width"], 800);
+    assert_eq!(image["caption"], "Beach");
+    assert_eq!(image["downloaded"], true);
+    assert_eq!(image["ref"], json!({ "message_id": "img" }));
+    let document = &by_id("doc")[0];
+    assert_eq!(document["file_name"], "Invoice.pdf");
+    assert_eq!(document["pages"], 3);
+    assert_eq!(document["downloaded"], false, "a missing file counts");
+    let voice = &by_id("ptt")[0];
+    assert_eq!(voice["kind"], "voice_note");
+    assert_eq!(voice["duration_seconds"], 7);
+    let cards = by_id("cards");
+    assert_eq!(cards.as_array().unwrap().len(), 1);
+    assert_eq!(
+        cards[0]["ref"],
+        json!({ "message_id": "cards", "index": 1 })
+    );
+    assert!(by_id("a").is_null(), "a text message has attachments");
+
+    let found = call(&fixture, "get_unread", json!({})).await.unwrap();
+    assert!(!found.to_string().contains("photo.jpg"));
+}

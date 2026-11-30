@@ -8,6 +8,7 @@
 
 pub mod handles;
 pub mod hub;
+pub mod media;
 pub mod pending;
 pub mod server;
 pub mod text;

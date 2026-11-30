@@ -331,6 +331,10 @@ fn message_json(lens: &Lens, names: &mut Names, message: &Message) -> Value {
     if let Some(quoted) = &message.quoted {
         value["reply_to"] = json!(quoted.id);
     }
+    let attachments = super::media::describe_all(message, |_| None);
+    if !attachments.is_empty() {
+        value["attachments"] = json!(attachments);
+    }
     value
 }
 
