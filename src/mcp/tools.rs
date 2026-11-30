@@ -49,7 +49,7 @@ pub struct Args {
     pub timeout: Option<u64>,
 }
 
-const LOCKED: &str = "ZapFast is locked. The owner has to unlock it before agents can use it.";
+const LOCKED: &str = "BlazeFast is locked. The owner has to unlock it before agents can use it.";
 
 pub async fn call(shared: Arc<Shared>, name: &str, args: Args) -> Answer {
     {
@@ -76,7 +76,7 @@ pub async fn call(shared: Arc<Shared>, name: &str, args: Args) -> Answer {
     }
 }
 
-/// The account a call is about, once ZapFast may answer for it.
+/// The account a call is about, once BlazeFast may answer for it.
 fn account(shared: &Shared, wanted: Option<&str>) -> Result<AccountId, String> {
     let state = shared.state();
     if state.app_locked {
@@ -94,7 +94,7 @@ fn account(shared: &Shared, wanted: Option<&str>) -> Result<AccountId, String> {
         .account(&id)
         .ok_or("No such account. list_accounts names them.")?;
     if !entry.ready {
-        return Err("ZapFast is still loading this account. Try again in a minute.".into());
+        return Err("BlazeFast is still loading this account. Try again in a minute.".into());
     }
     Ok(id)
 }
@@ -170,7 +170,7 @@ async fn read<T: Send + 'static>(
             "The archive could not be opened".to_owned()
         })?;
         let archive = reader.lock().unwrap_or_else(|p| p.into_inner());
-        // A call already under way when ZapFast was locked reads nothing more.
+        // A call already under way when BlazeFast was locked reads nothing more.
         if shared.state().app_locked {
             return Err(LOCKED.to_owned());
         }
@@ -618,7 +618,7 @@ async fn request_chat_access(shared: Arc<Shared>, args: Args) -> Answer {
     Ok(json!({
         "status": "pending",
         "request_id": id,
-        "note": "The owner answers in ZapFast's menu. Check with get_reply_status.",
+        "note": "The owner answers in BlazeFast's menu. Check with get_reply_status.",
     }))
 }
 
@@ -667,7 +667,7 @@ async fn send_reply(shared: Arc<Shared>, args: Args) -> Answer {
             return Ok(json!({
                 "status": "pending",
                 "reply_id": id,
-                "note": "The owner reviews it in ZapFast. Check with get_reply_status.",
+                "note": "The owner reviews it in BlazeFast. Check with get_reply_status.",
             }));
         }
         state
@@ -810,7 +810,7 @@ async fn wait_for_messages(shared: Arc<Shared>, args: Args) -> Answer {
             }));
         }
         if shared.state().app_locked {
-            return Err("ZapFast was locked.".into());
+            return Err("BlazeFast was locked.".into());
         }
         let pause = POLL.min(deadline - now);
         tokio::select! {

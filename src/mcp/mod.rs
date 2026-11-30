@@ -1,4 +1,4 @@
-//! A Model Context Protocol server inside ZapFast, for AI agents the owner
+//! A Model Context Protocol server inside BlazeFast, for AI agents the owner
 //! runs on their own machines.
 //!
 //! Agents see a chat's messages only after the owner allowed it, once, for
@@ -34,12 +34,12 @@ use crate::backend::Event;
 use crate::model::{AccountId, ChatId};
 
 /// The notification target of "an agent is waiting", an id no chat has.
-pub const AGENT_TARGET: &str = "zapfast-agents";
+pub const AGENT_TARGET: &str = "blazefast-agents";
 
 /// The default port, on 127.0.0.1.
 pub const DEFAULT_PORT: u16 = 8765;
 
-/// The server's settings, kept with ZapFast's own.
+/// The server's settings, kept with BlazeFast's own.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(default)]
 pub struct McpSettings {
@@ -75,10 +75,10 @@ impl McpSettings {
     }
 }
 
-/// The command that adds ZapFast to Claude Code.
+/// The command that adds BlazeFast to Claude Code.
 pub fn setup_command(url: &str, token: &str) -> String {
     format!(
-        "claude mcp add --transport http zapfast {url} --header \"Authorization: Bearer {token}\""
+        "claude mcp add --transport http blazefast {url} --header \"Authorization: Bearer {token}\""
     )
 }
 
@@ -371,7 +371,7 @@ pub enum AgentRefusal {
 impl std::fmt::Display for AgentRefusal {
     fn fmt(&self, f: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         f.write_str(match self {
-            Self::NotReady => "ZapFast is still syncing this account",
+            Self::NotReady => "BlazeFast is still syncing this account",
             Self::UnknownChat => "no such chat",
             Self::Locked => "no such chat",
             Self::Blocked => "this contact is blocked",

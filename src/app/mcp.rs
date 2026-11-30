@@ -274,7 +274,7 @@ impl App {
             return Some("the account is gone");
         };
         if !entry.ready {
-            return Some("ZapFast is still loading this account");
+            return Some("BlazeFast is still loading this account");
         }
         if !entry.access(chat).read {
             return Some("the owner took away access to this chat");

@@ -294,7 +294,7 @@ impl Slots {
         let waiting = view.replies.len() + view.access.len();
         let status = match (view.running, view.failed, view.locked) {
             (_, _, true) if view.running.is_some() => {
-                Some("AI agents: paused while ZapFast is locked".to_owned())
+                Some("AI agents: paused while BlazeFast is locked".to_owned())
             }
             (Some(_), _, _) if waiting == 0 => Some("AI agents: nothing waiting".to_owned()),
             (Some(_), _, _) => Some(format!("AI agents: {waiting} waiting for you")),

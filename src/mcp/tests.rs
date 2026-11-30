@@ -209,7 +209,7 @@ async fn the_app_lock_pauses_every_tool() {
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 2)]
-async fn locking_zapfast_ends_a_wait_already_under_way() {
+async fn locking_blazefast_ends_a_wait_already_under_way() {
     let fixture = fixture();
     let first = call(&fixture, "wait_for_messages", json!({ "timeout": 0 }))
         .await

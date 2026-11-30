@@ -1,6 +1,6 @@
 //! State the MCP server and the window share.
 //!
-//! The window registers each account, says whether ZapFast is locked, and
+//! The window registers each account, says whether BlazeFast is locked, and
 //! records the owner's choices. The server reads chats through a read-only
 //! archive connection per account, queues replies and read requests, and
 //! sends only replies a chat lets go out without asking.
