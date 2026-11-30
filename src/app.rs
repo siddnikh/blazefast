@@ -13086,9 +13086,15 @@ mod tests {
         assert_eq!(app.announcer.spoken(), ["", ""]);
     }
 
+    /// An app that schedules no update checks, so deadlines and commands
+    /// in these tests are only the ones each test causes.
     fn app() -> App {
         let root = std::env::temp_dir().join(format!("blazefast-app-{}", std::process::id()));
-        App::headless(AppDirs::under(&root), Settings::default()).0
+        let settings = Settings {
+            check_for_updates: false,
+            ..Settings::default()
+        };
+        App::headless(AppDirs::under(&root), settings).0
     }
 
     #[test]
@@ -19486,7 +19492,7 @@ mod tests {
         app.maybe_download_update();
         assert!(
             matches!(app.update_download, DownloadState::Idle),
-            "update checks are off by default"
+            "nothing downloads while update checks are off"
         );
         app.settings.check_for_updates = true;
         app.update_support = Some(Err("Use your package manager".into()));

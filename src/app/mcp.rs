@@ -481,7 +481,10 @@ mod tests {
         let root = std::env::temp_dir().join(format!("blazefast-mcp-app-{}", std::process::id()));
         let mut app = App::headless(
             crate::paths::AppDirs::under(&root),
-            crate::settings::Settings::default(),
+            crate::settings::Settings {
+                check_for_updates: false,
+                ..crate::settings::Settings::default()
+            },
         )
         .0;
         let (backend, commands) = Backend::recording();
