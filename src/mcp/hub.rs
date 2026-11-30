@@ -13,6 +13,7 @@ use std::time::{Duration, Instant};
 use tokio::sync::broadcast;
 
 use super::AgentSender;
+use super::handles::Handles;
 use super::pending::Store;
 use crate::archive::{AgentAccess, Archive};
 use crate::model::{AccountId, ChatId};
@@ -149,6 +150,7 @@ pub struct Shared {
     notices: broadcast::Sender<Notice>,
     wake: Box<dyn Fn() + Send + Sync>,
     open_reader: Box<ReaderOpener>,
+    handles: Mutex<Option<Arc<Handles>>>,
 }
 
 impl Shared {
@@ -158,7 +160,20 @@ impl Shared {
             notices: broadcast::channel(64).0,
             wake: Box::new(wake),
             open_reader,
+            handles: Mutex::new(None),
         }
+    }
+
+    pub fn set_handles(&self, handles: Handles) {
+        *self.handles.lock().unwrap_or_else(|p| p.into_inner()) = Some(Arc::new(handles));
+    }
+
+    /// How agents name chats and people, once the server has its key.
+    pub fn handles(&self) -> Option<Arc<Handles>> {
+        self.handles
+            .lock()
+            .unwrap_or_else(|p| p.into_inner())
+            .clone()
     }
 
     pub fn state(&self) -> MutexGuard<'_, State> {
@@ -235,6 +250,10 @@ impl Shared {
             state.active = None;
         }
         state.generation += 1;
+        drop(state);
+        if let Some(handles) = self.handles() {
+            handles.forget_account(account);
+        }
     }
 
     /// Closes every archive connection, as when the server stops.

@@ -1,51 +1,73 @@
-//! The bearer token agents present, kept in the OS keyring beside the
-//! archive keys and never written anywhere else.
+//! The bearer token agents present and the key their chat handles are made
+//! with, kept in the OS keyring beside the archive keys and never written
+//! anywhere else.
 
 use anyhow::{Context, Result, ensure};
 use keyring_core::api::CredentialStoreApi;
 use zeroize::Zeroizing;
 
-const SERVICE: &str = "rocks.zapfast.ZapFast";
-const ACCOUNT: &str = "mcp-token";
+use crate::archive::{KEYRING_SERVICE, keyring_error};
+
+const TOKEN: &str = "mcp-token";
+const HANDLE_KEY: &str = "mcp-handle-key";
 
 /// The stored token, or a new one of 32 random bytes in hex.
 pub fn load_or_create(store: &dyn CredentialStoreApi) -> Result<Zeroizing<String>> {
+    secret(store, TOKEN, "the MCP token")
+}
+
+/// The key chat and person handles are made with, made once per install.
+pub fn handle_key(store: &dyn CredentialStoreApi) -> Result<Zeroizing<[u8; 32]>> {
+    let hex = secret(store, HANDLE_KEY, "the MCP handle key")?;
+    let mut key = Zeroizing::new([0u8; 32]);
+    for (index, byte) in key.iter_mut().enumerate() {
+        *byte = u8::from_str_radix(&hex[index * 2..index * 2 + 2], 16)
+            .context("The MCP handle key is unreadable")?;
+    }
+    Ok(key)
+}
+
+/// 32 random bytes in hex under `account`, made and saved when missing or
+/// unreadable.
+fn secret(store: &dyn CredentialStoreApi, account: &str, what: &str) -> Result<Zeroizing<String>> {
     let entry = store
-        .build(SERVICE, ACCOUNT, None)
-        .context("The OS keyring could not open the MCP token")?;
+        .build(KEYRING_SERVICE, account, None)
+        .map_err(keyring_error)
+        .with_context(|| format!("The OS keyring could not open {what}"))?;
     match entry.get_secret() {
         Ok(secret) => {
             let secret = Zeroizing::new(secret);
-            let token = std::str::from_utf8(&secret).context("The MCP token is unreadable")?;
-            if valid(token) {
-                return Ok(Zeroizing::new(token.to_owned()));
+            if let Ok(value) = std::str::from_utf8(&secret)
+                && valid(value)
+            {
+                return Ok(Zeroizing::new(value.to_owned()));
             }
         }
         Err(keyring_core::Error::NoEntry) => {}
-        Err(error) => return Err(anyhow::anyhow!("{error}")).context("Unlock your OS keyring"),
+        Err(error) => return Err(keyring_error(error)).context("Unlock your OS keyring"),
     }
-    let token = generate()?;
+    let value = generate(what)?;
     entry
-        .set_secret(token.as_bytes())
-        .map_err(|error| anyhow::anyhow!("{error}"))
-        .context("Could not save the MCP token in the OS keyring")?;
-    Ok(token)
+        .set_secret(value.as_bytes())
+        .map_err(keyring_error)
+        .with_context(|| format!("Could not save {what} in the OS keyring"))?;
+    Ok(value)
 }
 
-fn generate() -> Result<Zeroizing<String>> {
+fn generate(what: &str) -> Result<Zeroizing<String>> {
     let mut bytes = Zeroizing::new([0u8; 32]);
-    getrandom::fill(bytes.as_mut()).context("Could not generate an MCP token")?;
-    let mut token = Zeroizing::new(String::with_capacity(64));
+    getrandom::fill(bytes.as_mut()).with_context(|| format!("Could not generate {what}"))?;
+    let mut value = Zeroizing::new(String::with_capacity(64));
     for byte in bytes.iter() {
         use std::fmt::Write;
-        write!(&mut *token, "{byte:02x}").expect("writing to a String");
+        write!(&mut *value, "{byte:02x}").expect("writing to a String");
     }
-    ensure!(valid(&token), "Could not generate an MCP token");
-    Ok(token)
+    ensure!(valid(&value), "Could not generate {what}");
+    Ok(value)
 }
 
-fn valid(token: &str) -> bool {
-    token.len() == 64 && token.bytes().all(|byte| byte.is_ascii_hexdigit())
+fn valid(value: &str) -> bool {
+    value.len() == 64 && value.bytes().all(|byte| byte.is_ascii_hexdigit())
 }
 
 /// Whether an `Authorization` header carries `token`, compared without
@@ -76,6 +98,16 @@ mod tests {
         assert!(valid(&first));
         let again = load_or_create(store.as_ref()).unwrap();
         assert_eq!(*first, *again);
+    }
+
+    #[test]
+    fn the_handle_key_is_made_once_kept_and_apart_from_the_token() {
+        let store = keyring_core::mock::Store::new().unwrap();
+        let key = handle_key(store.as_ref()).unwrap();
+        assert_eq!(*key, *handle_key(store.as_ref()).unwrap());
+        let token = load_or_create(store.as_ref()).unwrap();
+        let hex: String = key.iter().map(|byte| format!("{byte:02x}")).collect();
+        assert_ne!(*token, hex);
     }
 
     #[test]

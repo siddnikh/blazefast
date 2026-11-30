@@ -74,7 +74,7 @@ fn tool(
 }
 
 pub fn tools() -> Vec<Tool> {
-    let chat = json!({ "type": "string", "description": "Chat id, as list_chats gives it." });
+    let chat = json!({ "type": "string", "description": "A chat handle (c_...), as list_chats gives it." });
     vec![
         tool(
             "list_accounts",
@@ -85,7 +85,7 @@ pub fn tools() -> Vec<Tool> {
         tool(
             "list_chats",
             format!(
-                "Chats, newest activity first: id, name, kind, unread count, marked unread, and whether the owner allowed agents to read it (approved_read) and to send without asking (auto_send). Chats not allowed show no message preview. {UNTRUSTED}"
+                "Chats, newest activity first: handle (id), name, kind, unread count, marked unread, and whether the owner allowed agents to read it (approved_read) and to send without asking (auto_send). Chats not allowed show no message preview. {UNTRUSTED}"
             ),
             schema(
                 json!({
@@ -139,7 +139,7 @@ pub fn tools() -> Vec<Tool> {
         tool(
             "get_chat_info",
             format!(
-                "A chat the owner allowed: its group description and members with their names. {UNTRUSTED}"
+                "A chat the owner allowed: its group description and members with their names and person handles (p_...). Phone numbers are never given. {UNTRUSTED}"
             ),
             schema(json!({ "chat": chat }), &["chat"]),
             true,

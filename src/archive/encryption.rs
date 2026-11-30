@@ -10,7 +10,8 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 const HEADER: &[u8; 16] = b"SQLite format 3\0";
-const SERVICE: &str = "rocks.zapfast.ZapFast";
+/// The keyring service every ZapFast secret is filed under.
+pub const SERVICE: &str = "rocks.zapfast.ZapFast";
 
 /// An encrypted database of an account, each with a key of its own.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -300,7 +301,7 @@ const WINDOWS_CREDENTIALS_FULL: &str = "Windows error code 8";
 /// it as the source, so a chain printed with `{:#}` repeated it ("Platform
 /// failure: Windows error code 8: Windows error code 8"). A full Credential
 /// Manager is also named for what it is, with what to do about it.
-fn keyring_error(error: keyring_core::Error) -> anyhow::Error {
+pub fn keyring_error(error: keyring_core::Error) -> anyhow::Error {
     match &error {
         keyring_core::Error::PlatformFailure(inner)
             if inner.to_string() == WINDOWS_CREDENTIALS_FULL =>

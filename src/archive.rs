@@ -21,8 +21,8 @@ mod drafts;
 mod encryption;
 pub use agent_access::AgentAccess;
 pub use encryption::{
-    DatabaseKind, copy_key, credential_store, database_key, forget_key, key_identity,
-    key_pragma, keyed, open_database,
+    DatabaseKind, SERVICE as KEYRING_SERVICE, copy_key, credential_store, database_key, forget_key,
+    key_identity, key_pragma, keyed, keyring_error, open_database,
 };
 #[cfg(test)]
 pub(crate) use encryption::{forget_key_in, key_in};

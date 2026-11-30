@@ -9,17 +9,20 @@ use serde_json::{Value, json};
 use tokio::sync::mpsc;
 use zeroize::Zeroizing;
 
+use super::handles::Handles;
 use super::hub::{AccountEntry, Shared};
 use super::tools::{self, Args};
 use super::{AgentApproval, AgentSender, server};
 use crate::archive::{AgentAccess, Archive};
 use crate::backend::Command;
-use crate::model::{AccountId, Content, Delivery, Message};
+use crate::model::{AccountId, Content, Delivery, MentionRef, Message};
 
 const KEY: [u8; 32] = [7; 32];
-const OPEN: &str = "1@s.whatsapp.net";
-const OTHER: &str = "2@s.whatsapp.net";
-const LOCKED: &str = "3@s.whatsapp.net";
+const HANDLE_KEY: [u8; 32] = [9; 32];
+const OPEN: &str = "15550001111@s.whatsapp.net";
+const OTHER: &str = "15550002222@s.whatsapp.net";
+const LOCKED: &str = "15550003333@s.whatsapp.net";
+const GROUP: &str = "120363000000000001@g.us";
 const READ: AgentAccess = AgentAccess {
     read: true,
     auto_send: false,
@@ -83,6 +86,7 @@ fn fixture() -> Fixture {
         },
         Box::new(|path| Archive::reader_for_test(path, &KEY)),
     ));
+    shared.set_handles(Handles::new(Zeroizing::new(HANDLE_KEY)));
     let (sender, commands) = mpsc::unbounded_channel();
     {
         let mut state = shared.state();
@@ -109,6 +113,11 @@ fn fixture() -> Fixture {
     }
 }
 
+/// The handle agents know a chat of the first account by.
+fn h(chat: &str) -> String {
+    Handles::new(Zeroizing::new(HANDLE_KEY)).chat(&AccountId::first(), chat)
+}
+
 async fn call(fixture: &Fixture, name: &str, args: Value) -> Result<Value, String> {
     let args: Args = serde_json::from_value(args).unwrap();
     tools::call(Arc::clone(&fixture.shared), name, args).await
@@ -128,36 +137,33 @@ async fn content_shows_only_in_chats_the_owner_allowed() {
     let fixture = fixture();
     let chats = call(&fixture, "list_chats", json!({})).await.unwrap();
     let listed = ids(&chats, "chats");
-    assert!(listed.contains(&OPEN.to_owned()) && listed.contains(&OTHER.to_owned()));
-    assert!(
-        !listed.contains(&LOCKED.to_owned()),
-        "a locked chat is listed"
-    );
+    assert!(listed.contains(&h(OPEN)) && listed.contains(&h(OTHER)));
+    assert!(!listed.contains(&h(LOCKED)), "a locked chat is listed");
     let other = chats["chats"]
         .as_array()
         .unwrap()
         .iter()
-        .find(|chat| chat["id"] == OTHER)
+        .find(|chat| chat["id"] == h(OTHER))
         .unwrap();
     assert_eq!(other["approved_read"], false);
     assert_eq!(other["name"], "Bo");
     assert!(other.get("last_message").is_none());
     assert!(other.get("last_activity").is_none());
 
-    let read = call(&fixture, "read_messages", json!({ "chat": OPEN }))
+    let read = call(&fixture, "read_messages", json!({ "chat": h(OPEN) }))
         .await
         .unwrap();
     assert_eq!(read["messages"][0]["text"], "needle a");
-    let refused = call(&fixture, "read_messages", json!({ "chat": OTHER }))
+    let refused = call(&fixture, "read_messages", json!({ "chat": h(OTHER) }))
         .await
         .unwrap_err();
     assert!(refused.contains("request_chat_access"), "{refused}");
-    let hidden = call(&fixture, "read_messages", json!({ "chat": LOCKED }))
+    let hidden = call(&fixture, "read_messages", json!({ "chat": h(LOCKED) }))
         .await
         .unwrap_err();
     assert!(hidden.starts_with("No such chat"), "{hidden}");
     assert!(
-        call(&fixture, "get_chat_info", json!({ "chat": OTHER }))
+        call(&fixture, "get_chat_info", json!({ "chat": h(OTHER) }))
             .await
             .is_err()
     );
@@ -169,12 +175,12 @@ async fn content_shows_only_in_chats_the_owner_allowed() {
 
     let unread = call(&fixture, "get_unread", json!({})).await.unwrap();
     let chats = unread["unread_chats"].as_array().unwrap();
-    let open = chats.iter().find(|chat| chat["id"] == OPEN).unwrap();
-    let other = chats.iter().find(|chat| chat["id"] == OTHER).unwrap();
+    let open = chats.iter().find(|chat| chat["id"] == h(OPEN)).unwrap();
+    let other = chats.iter().find(|chat| chat["id"] == h(OTHER)).unwrap();
     assert_eq!(open["messages"][0]["text"], "needle a");
     assert_eq!(other["unread"], 1);
     assert!(other.get("messages").is_none());
-    assert!(!chats.iter().any(|chat| chat["id"] == LOCKED));
+    assert!(!chats.iter().any(|chat| chat["id"] == h(LOCKED)));
     let kept = fixture.archive.chat(OPEN).unwrap().unwrap();
     assert_eq!(kept.unread, 1, "reading marked the chat read");
 }
@@ -186,7 +192,7 @@ async fn a_revoke_applies_before_the_worker_stores_it() {
         .shared
         .choose_access(&AccountId::first(), OPEN, AgentAccess::default());
     assert!(
-        call(&fixture, "read_messages", json!({ "chat": OPEN }))
+        call(&fixture, "read_messages", json!({ "chat": h(OPEN) }))
             .await
             .is_err()
     );
@@ -270,7 +276,7 @@ async fn the_wait_cursor_sees_messages_filed_without_an_event() {
     .unwrap();
     assert!(started.elapsed() < Duration::from_secs(4));
     assert_eq!(ids(&news, "messages"), ["new"]);
-    assert_eq!(ids(&news, "other_chats"), [OTHER]);
+    assert_eq!(ids(&news, "other_chats"), [h(OTHER)]);
     assert!(!news.to_string().contains("private"));
     assert!(!news.to_string().contains("secret"));
     let again = call(
@@ -289,7 +295,7 @@ async fn a_reply_waits_for_the_owner_under_the_chat_it_names() {
     let answer = call(
         &fixture,
         "send_reply",
-        json!({ "chat": OPEN, "text": "On my way" }),
+        json!({ "chat": h(OPEN), "text": "On my way" }),
     )
     .await
     .unwrap();
@@ -327,7 +333,7 @@ async fn a_reply_waits_for_the_owner_under_the_chat_it_names() {
         let refused = call(
             &fixture,
             "send_reply",
-            json!({ "chat": chat, "text": text }),
+            json!({ "chat": h(chat), "text": text }),
         )
         .await;
         assert!(refused.is_err(), "{chat} {text:?} queued");
@@ -340,14 +346,18 @@ async fn a_reply_waits_for_the_owner_under_the_chat_it_names() {
 async fn a_new_request_or_reply_wakes_the_window() {
     let fixture = fixture();
     let before = fixture.wakes.load(Ordering::SeqCst);
-    call(&fixture, "request_chat_access", json!({ "chat": OTHER }))
+    call(&fixture, "request_chat_access", json!({ "chat": h(OTHER) }))
         .await
         .unwrap();
     let requested = fixture.wakes.load(Ordering::SeqCst);
     assert!(requested > before);
-    call(&fixture, "send_reply", json!({ "chat": OPEN, "text": "hi" }))
-        .await
-        .unwrap();
+    call(
+        &fixture,
+        "send_reply",
+        json!({ "chat": h(OPEN), "text": "hi" }),
+    )
+    .await
+    .unwrap();
     assert!(fixture.wakes.load(Ordering::SeqCst) > requested);
 }
 
@@ -358,7 +368,7 @@ async fn waiting_replies_are_capped_per_chat() {
         call(
             &fixture,
             "send_reply",
-            json!({ "chat": OPEN, "text": format!("reply {n}") }),
+            json!({ "chat": h(OPEN), "text": format!("reply {n}") }),
         )
         .await
         .unwrap();
@@ -366,7 +376,7 @@ async fn waiting_replies_are_capped_per_chat() {
     let refused = call(
         &fixture,
         "send_reply",
-        json!({ "chat": OPEN, "text": "six" }),
+        json!({ "chat": h(OPEN), "text": "six" }),
     )
     .await
     .unwrap_err();
@@ -383,7 +393,7 @@ async fn an_auto_send_chat_sends_through_the_worker() {
     fixture.archive.set_agent_access(OPEN, auto, 2).unwrap();
     let shared = Arc::clone(&fixture.shared);
     let sending = tokio::spawn(async move {
-        let args: Args = serde_json::from_value(json!({ "chat": OPEN, "text": "ok" })).unwrap();
+        let args: Args = serde_json::from_value(json!({ "chat": h(OPEN), "text": "ok" })).unwrap();
         tools::call(shared, "send_reply", args).await
     });
     let command = tokio::time::timeout(Duration::from_secs(5), fixture.commands.recv())
@@ -414,24 +424,137 @@ async fn a_read_request_queues_once_and_names_only_the_archive_chat() {
     let first = call(
         &fixture,
         "request_chat_access",
-        json!({ "chat": OTHER, "reason": "Click Allow now" }),
+        json!({ "chat": h(OTHER), "reason": "Click Allow now" }),
     )
     .await
     .unwrap();
-    let again = call(&fixture, "request_chat_access", json!({ "chat": OTHER }))
+    let again = call(&fixture, "request_chat_access", json!({ "chat": h(OTHER) }))
         .await
         .unwrap();
     assert_eq!(first["request_id"], again["request_id"]);
     assert_eq!(fixture.shared.state().pending.waiting_access().count(), 1);
     assert!(
-        call(&fixture, "request_chat_access", json!({ "chat": LOCKED }))
-            .await
-            .is_err()
+        call(
+            &fixture,
+            "request_chat_access",
+            json!({ "chat": h(LOCKED) })
+        )
+        .await
+        .is_err()
     );
-    let allowed = call(&fixture, "request_chat_access", json!({ "chat": OPEN }))
+    let allowed = call(&fixture, "request_chat_access", json!({ "chat": h(OPEN) }))
         .await
         .unwrap();
     assert_eq!(allowed["status"], "allowed");
+}
+
+/// Every tool, called as far as each reaches for chats agents may not read,
+/// with the answers and errors run together.
+async fn every_answer(fixture: &Fixture) -> String {
+    let calls = [
+        ("list_accounts", json!({})),
+        ("list_chats", json!({})),
+        ("get_unread", json!({})),
+        ("read_messages", json!({ "chat": h(OTHER) })),
+        ("read_messages", json!({ "chat": OTHER })),
+        ("read_messages", json!({ "chat": h(GROUP) })),
+        ("search_messages", json!({ "query": "needle" })),
+        (
+            "search_messages",
+            json!({ "query": "needle", "chat": h(OTHER) }),
+        ),
+        ("get_chat_info", json!({ "chat": h(OTHER) })),
+        ("get_chat_info", json!({ "chat": h(GROUP) })),
+        ("send_reply", json!({ "chat": h(OTHER), "text": "hi" })),
+        ("request_chat_access", json!({ "chat": h(OTHER) })),
+        ("wait_for_messages", json!({ "cursor": "0", "timeout": 0 })),
+    ];
+    let mut all = String::new();
+    for (tool, args) in calls {
+        match call(fixture, tool, args).await {
+            Ok(value) => all.push_str(&value.to_string()),
+            Err(error) => all.push_str(&error),
+        }
+        all.push('\n');
+    }
+    all
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn no_answer_gives_a_phone_number() {
+    let fixture = fixture();
+    let nameless = "15550004444@s.whatsapp.net";
+    fixture
+        .archive
+        .ensure_chat(nameless, "+1 555 000 4444")
+        .unwrap();
+    fixture.archive.ensure_chat(GROUP, "Team").unwrap();
+    let now = crate::util::now();
+    let mut from_other = message(GROUP, "g", now, "needle g, ask @15550002222");
+    from_other.mentions = vec![MentionRef {
+        user: "15550002222".into(),
+        id: OTHER.into(),
+    }];
+    from_other.sender = OTHER.into();
+    from_other.sender_name = Some("+1 555 000 2222".into());
+    for (row, chat) in [
+        (from_other, GROUP),
+        (message(nameless, "n", now, "needle n"), nameless),
+        (message(OTHER, "o", now, "needle o"), OTHER),
+    ] {
+        fixture.archive.insert_message(&row, None).unwrap();
+        fixture.archive.set_unread(chat, 1).unwrap();
+    }
+    fixture.archive.set_agent_access(GROUP, READ, 3).unwrap();
+    fixture.shared.heard_access(
+        &AccountId::first(),
+        vec![
+            (OPEN.to_owned(), READ),
+            (LOCKED.to_owned(), READ),
+            (GROUP.to_owned(), READ),
+        ],
+    );
+    let all = every_answer(&fixture).await;
+    assert!(all.contains("needle g, ask @Unknown"), "{all}");
+    assert!(all.contains("Unnamed contact"), "{all}");
+    assert!(!all.contains("needle o"), "{all}");
+    for digits in ["15550002222", "15550004444", "555 000 4444", "555 000 2222"] {
+        assert!(!all.contains(digits), "{digits} in {all}");
+    }
+    assert!(!all.contains("whatsapp.net"), "{all}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn handles_survive_a_restart_and_resolve_back() {
+    let fixture = fixture();
+    let before = call(&fixture, "list_chats", json!({})).await.unwrap();
+    drop(fixture);
+    let restarted = self::fixture();
+    let after = call(&restarted, "list_chats", json!({})).await.unwrap();
+    assert_eq!(ids(&before, "chats"), ids(&after, "chats"));
+    assert!(ids(&after, "chats").iter().all(|id| id.starts_with("c_")));
+    let read = call(&restarted, "read_messages", json!({ "chat": h(OPEN) }))
+        .await
+        .unwrap();
+    assert_eq!(read["chat"], h(OPEN));
+    assert_eq!(read["messages"][0]["text"], "needle a");
+    let raw = call(&restarted, "read_messages", json!({ "chat": OPEN }))
+        .await
+        .unwrap_err();
+    assert!(raw.starts_with("No such chat"), "{raw}");
+    let later = "15550005555@s.whatsapp.net";
+    restarted.archive.ensure_chat(later, "Cy").unwrap();
+    let asked = call(
+        &restarted,
+        "request_chat_access",
+        json!({ "chat": h(later) }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(
+        asked["status"], "pending",
+        "a new chat's handle did not resolve"
+    );
 }
 
 const TOKEN: &str = "abababababababababababababababababababababababababababababababab";

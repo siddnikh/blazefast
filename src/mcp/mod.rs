@@ -6,6 +6,7 @@
 //! chat's replies go out without asking. Those choices are made only in the
 //! window or the menu-bar item; nothing an agent sends can make them.
 
+pub mod handles;
 pub mod hub;
 pub mod pending;
 pub mod server;
@@ -234,6 +235,16 @@ impl Hub {
                 return;
             }
         };
+        let key =
+            crate::archive::credential_store().and_then(|store| token::handle_key(store.as_ref()));
+        match key {
+            Ok(key) => self.shared.set_handles(handles::Handles::new(key)),
+            Err(error) => {
+                log::warn!("the MCP server has no handle key: {error:#}");
+                self.status = Status::Failed(format!("{error:#}"));
+                return;
+            }
+        }
         match server::start(Arc::clone(&self.shared), &config, token) {
             Ok(running) => {
                 self.status = Status::Running(running.port);

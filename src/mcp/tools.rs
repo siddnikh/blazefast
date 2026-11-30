@@ -3,6 +3,8 @@
 //! Every answer is checked against the archive at the moment of the call:
 //! locked chats do not exist here, chats the owner has not allowed show no
 //! content and no members, and nothing read here is reported to WhatsApp.
+//! Chats and people are named by handles (`super::handles`), never by their
+//! WhatsApp ids, which for a person are a phone number.
 
 use std::collections::HashMap;
 use std::sync::Arc;
@@ -11,6 +13,7 @@ use std::time::{Duration, Instant};
 use serde::Deserialize;
 use serde_json::{Value, json};
 
+use super::handles::Handles;
 use super::hub::{Notice, Shared};
 use super::pending::{AccessStatus, Full, ReplyStatus};
 use crate::archive::{AgentAccess, Archive};
@@ -96,16 +99,72 @@ fn account(shared: &Shared, wanted: Option<&str>) -> Result<AccountId, String> {
     Ok(id)
 }
 
+/// What a call reads through: the account's archive and the handles agents
+/// know its chats and people by.
+struct Lens<'a> {
+    archive: &'a Archive,
+    handles: &'a Handles,
+    account: &'a AccountId,
+}
+
+impl Lens<'_> {
+    fn chat_handle(&self, chat: &str) -> String {
+        self.handles.chat(self.account, chat)
+    }
+
+    fn person_handle(&self, person: &str) -> String {
+        self.handles.person(self.account, person)
+    }
+
+    /// The chat a handle names. Anything else, a raw WhatsApp id included,
+    /// names no chat, so an agent cannot ask after a phone number.
+    fn resolve(&self, handle: &str) -> Result<String, String> {
+        self.handles
+            .resolve_chat(self.account, handle, self.archive)
+            .map_err(database)?
+            .ok_or_else(|| "No such chat. list_chats gives chat handles.".to_owned())
+    }
+
+    /// A chat's name for agents: never a phone number.
+    fn chat_name(&self, chat: &Chat) -> String {
+        let named = |name: &str| {
+            let name = name.trim();
+            (!name.is_empty() && !crate::model::is_number_only(name)).then(|| name.to_owned())
+        };
+        if chat.kind == ChatKind::Direct
+            && let Some(name) = self
+                .archive
+                .contact(&chat.id)
+                .ok()
+                .flatten()
+                .and_then(|contact| contact.display_name().and_then(named))
+        {
+            return name;
+        }
+        named(&chat.name).unwrap_or_else(|| {
+            match chat.kind {
+                ChatKind::Direct => "Unnamed contact",
+                ChatKind::Group => "Unnamed group",
+                ChatKind::Broadcast => "Unnamed channel",
+            }
+            .to_owned()
+        })
+    }
+}
+
 /// Runs archive reads off the async threads, on the account's own
 /// read-only connection.
 async fn read<T: Send + 'static>(
     shared: &Arc<Shared>,
     account: &AccountId,
-    work: impl FnOnce(&Archive) -> Result<T, String> + Send + 'static,
+    work: impl FnOnce(&Lens) -> Result<T, String> + Send + 'static,
 ) -> Result<T, String> {
     let shared = Arc::clone(shared);
     let account = account.clone();
     tokio::task::spawn_blocking(move || {
+        let handles = shared
+            .handles()
+            .ok_or("The MCP server is still starting. Try again.")?;
         let reader = shared.reader(&account).map_err(|error| {
             log::warn!("MCP could not open an archive: {error:#}");
             "The archive could not be opened".to_owned()
@@ -115,7 +174,11 @@ async fn read<T: Send + 'static>(
         if shared.state().app_locked {
             return Err(LOCKED.to_owned());
         }
-        work(&archive)
+        work(&Lens {
+            archive: &archive,
+            handles: &handles,
+            account: &account,
+        })
     })
     .await
     .map_err(|_| "The archive read failed".to_owned())?
@@ -162,9 +225,10 @@ fn readable(
         entry.cap(chat, stored)
     };
     if !access.read {
-        return Err(format!(
-            "The owner has not allowed agents to read {chat}. Call request_chat_access to ask."
-        ));
+        return Err(
+            "The owner has not allowed agents to read this chat. Call request_chat_access to ask."
+                .into(),
+        );
     }
     Ok((row, access))
 }
@@ -173,7 +237,7 @@ fn readable(
 fn visible(archive: &Archive, chat: &str) -> Result<Chat, String> {
     match archive.chat(chat).map_err(database)? {
         Some(row) if !row.locked => Ok(row),
-        _ => Err(format!("No such chat: {chat}")),
+        _ => Err("No such chat. list_chats gives chat handles.".into()),
     }
 }
 
@@ -215,30 +279,55 @@ impl Names {
         self.member(archive, &message.sender, message.sender_name.as_deref())
     }
 
+    /// A person's saved or profile name, never their number.
     fn member(&mut self, archive: &Archive, id: &str, pushed: Option<&str>) -> String {
         if let Some(name) = self.0.get(id) {
             return name.clone();
         }
+        let named = |name: &str| {
+            let name = name.trim();
+            (!name.is_empty() && !crate::model::is_number_only(name)).then(|| name.to_owned())
+        };
         let name = archive
             .contact(id)
             .ok()
             .flatten()
-            .and_then(|contact| contact.display_name().map(str::to_owned))
-            .or_else(|| pushed.filter(|name| !name.is_empty()).map(str::to_owned))
-            .unwrap_or_else(|| format!("+{}", id.split('@').next().unwrap_or_default()));
+            .and_then(|contact| contact.display_name().and_then(named))
+            .or_else(|| pushed.and_then(named))
+            .unwrap_or_else(|| "Unknown".to_owned());
         self.0.insert(id.to_owned(), name.clone());
         name
     }
 }
 
-fn message_json(archive: &Archive, names: &mut Names, message: &Message) -> Value {
+/// A message's words with each mention spelled as the person's name: the
+/// body carries a mention as `@` and the person's number.
+fn spoken(archive: &Archive, names: &mut Names, message: &Message) -> String {
+    let named: Vec<(String, String)> = message
+        .mentions
+        .iter()
+        .filter(|mention| !crate::mentions::is_everyone(mention))
+        .map(|mention| {
+            (
+                mention.user.clone(),
+                names.member(archive, &mention.id, None),
+            )
+        })
+        .collect();
+    crate::mentions::spell_out(&message_text(&message.content), &named)
+}
+
+fn message_json(lens: &Lens, names: &mut Names, message: &Message) -> Value {
     let mut value = json!({
         "id": message.id,
         "time": time(message.timestamp),
-        "from": names.of(archive, message),
+        "from": names.of(lens.archive, message),
         "from_me": message.from_me,
-        "text": message_text(&message.content),
+        "text": spoken(lens.archive, names, message),
     });
+    if !message.from_me {
+        value["sender"] = json!(lens.person_handle(&message.sender));
+    }
     if let Some(quoted) = &message.quoted {
         value["reply_to"] = json!(quoted.id);
     }
@@ -247,10 +336,10 @@ fn message_json(archive: &Archive, names: &mut Names, message: &Message) -> Valu
 
 /// A chat as agents see it: a chat the owner has not allowed gives only its
 /// name, kind and unread state.
-fn chat_json(chat: &Chat, access: AgentAccess) -> Value {
+fn chat_json(lens: &Lens, chat: &Chat, access: AgentAccess) -> Value {
     let mut value = json!({
-        "id": chat.id,
-        "name": chat.name,
+        "id": lens.chat_handle(&chat.id),
+        "name": lens.chat_name(chat),
         "kind": kind(chat),
         "unread": chat.unread,
         "marked_unread": chat.marked_unread,
@@ -277,7 +366,11 @@ fn list_accounts(shared: &Shared) -> Answer {
         .map(|entry| {
             json!({
                 "id": entry.id.as_str(),
-                "name": entry.name,
+                "name": if crate::model::is_number_only(&entry.name) {
+                    format!("Account {}", entry.id.as_str())
+                } else {
+                    entry.name.clone()
+                },
                 "active": state.active.as_ref() == Some(&entry.id),
                 "ready": entry.ready,
             })
@@ -296,9 +389,11 @@ async fn list_chats(shared: Arc<Shared>, args: Args) -> Answer {
     let archived = args.include_archived.unwrap_or(false);
     let reader = Arc::clone(&shared);
     let who = account.clone();
-    read(&shared, &account, move |archive| {
+    read(&shared, &account, move |lens| {
+        let archive = lens.archive;
         let permissions = permissions(&reader, &who, archive)?;
         let chats = archive.chats().map_err(database)?;
+        let mut names = Names::default();
         let listed: Vec<Value> = chats
             .iter()
             .filter(|chat| !chat.locked && !chat.never_messaged())
@@ -313,15 +408,21 @@ async fn list_chats(shared: Arc<Shared>, args: Args) -> Answer {
             .take(limit)
             .map(|chat| {
                 let access = permissions.get(&chat.id).copied().unwrap_or_default();
-                let mut value = chat_json(chat, access);
+                let mut value = chat_json(lens, chat, access);
+                // The stored preview has lost the mentions it would need to
+                // spell out, so the newest message is read instead.
                 if access.read
-                    && let Some(last) = &chat.last
+                    && chat.last.is_some()
+                    && let Some(last) = archive
+                        .messages(&chat.id, None, 1)
+                        .map_err(database)?
+                        .last()
                 {
-                    value["last_message"] = json!(last.summary);
+                    value["last_message"] = json!(spoken(archive, &mut names, last));
                 }
-                value
+                Ok(value)
             })
-            .collect();
+            .collect::<Result<_, String>>()?;
         Ok(json!({ "account": who.as_str(), "chats": listed }))
     })
     .await
@@ -332,7 +433,8 @@ async fn get_unread(shared: Arc<Shared>, args: Args) -> Answer {
     let per_chat = args.limit_per_chat.unwrap_or(20).clamp(1, 50);
     let reader = Arc::clone(&shared);
     let who = account.clone();
-    read(&shared, &account, move |archive| {
+    read(&shared, &account, move |lens| {
+        let archive = lens.archive;
         let permissions = permissions(&reader, &who, archive)?;
         let mut names = Names::default();
         let mut listed = Vec::new();
@@ -341,14 +443,14 @@ async fn get_unread(shared: Arc<Shared>, args: Args) -> Answer {
                 continue;
             }
             let access = permissions.get(&chat.id).copied().unwrap_or_default();
-            let mut value = chat_json(&chat, access);
+            let mut value = chat_json(lens, &chat, access);
             if access.read && chat.unread > 0 {
                 let limit = per_chat.min(chat.unread as usize);
                 let messages: Vec<Value> = archive
                     .agent_unread(&chat.id, limit)
                     .map_err(database)?
                     .iter()
-                    .map(|message| message_json(archive, &mut names, message))
+                    .map(|message| message_json(lens, &mut names, message))
                     .collect();
                 value["messages"] = json!(messages);
             }
@@ -380,7 +482,9 @@ async fn read_messages(shared: Arc<Shared>, args: Args) -> Answer {
     };
     let reader = Arc::clone(&shared);
     let who = account.clone();
-    read(&shared, &account, move |archive| {
+    read(&shared, &account, move |lens| {
+        let archive = lens.archive;
+        let chat = lens.resolve(&chat)?;
         let (row, _) = readable(&reader, &who, archive, &chat)?;
         let messages = archive
             .messages(
@@ -396,11 +500,11 @@ async fn read_messages(shared: Arc<Shared>, args: Args) -> Answer {
             .map(|oldest| format!("{}:{}", oldest.timestamp, oldest.id));
         let listed: Vec<Value> = messages
             .iter()
-            .map(|message| message_json(archive, &mut names, message))
+            .map(|message| message_json(lens, &mut names, message))
             .collect();
         Ok(json!({
-            "chat": row.id,
-            "name": row.name,
+            "chat": lens.chat_handle(&row.id),
+            "name": lens.chat_name(&row),
             "messages": listed,
             "before_cursor": older,
         }))
@@ -414,16 +518,22 @@ async fn search_messages(shared: Arc<Shared>, args: Args) -> Answer {
     let limit = args.limit.unwrap_or(20).clamp(1, 50);
     let reader = Arc::clone(&shared);
     let who = account.clone();
-    read(&shared, &account, move |archive| {
-        if let Some(chat) = &args.chat {
-            readable(&reader, &who, archive, chat)?;
-        }
+    read(&shared, &account, move |lens| {
+        let archive = lens.archive;
+        let only = match &args.chat {
+            Some(handle) => {
+                let chat = lens.resolve(handle)?;
+                readable(&reader, &who, archive, &chat)?;
+                Some(chat)
+            }
+            None => None,
+        };
         let permissions = permissions(&reader, &who, archive)?;
         let mut names = Names::default();
         let mut chat_names: HashMap<String, String> = HashMap::new();
         let mut hits = Vec::new();
         for message in archive
-            .agent_search(&query, args.chat.as_deref(), limit)
+            .agent_search(&query, only.as_deref(), limit)
             .map_err(database)?
         {
             if !permissions.contains_key(&message.chat) {
@@ -432,13 +542,13 @@ async fn search_messages(shared: Arc<Shared>, args: Args) -> Answer {
             let name = match chat_names.get(&message.chat) {
                 Some(name) => name.clone(),
                 None => {
-                    let name = visible(archive, &message.chat)?.name;
+                    let name = lens.chat_name(&visible(archive, &message.chat)?);
                     chat_names.insert(message.chat.clone(), name.clone());
                     name
                 }
             };
-            let mut value = message_json(archive, &mut names, &message);
-            value["chat"] = json!(message.chat);
+            let mut value = message_json(lens, &mut names, &message);
+            value["chat"] = json!(lens.chat_handle(&message.chat));
             value["chat_name"] = json!(name);
             hits.push(value);
         }
@@ -452,7 +562,9 @@ async fn get_chat_info(shared: Arc<Shared>, args: Args) -> Answer {
     let chat = required(args.chat, "chat")?;
     let reader = Arc::clone(&shared);
     let who = account.clone();
-    read(&shared, &account, move |archive| {
+    read(&shared, &account, move |lens| {
+        let archive = lens.archive;
+        let chat = lens.resolve(&chat)?;
         let (row, access) = readable(&reader, &who, archive, &chat)?;
         let mut names = Names::default();
         let members: Vec<Value> = row
@@ -460,13 +572,13 @@ async fn get_chat_info(shared: Arc<Shared>, args: Args) -> Answer {
             .iter()
             .map(|member| {
                 json!({
-                    "id": member,
+                    "id": lens.person_handle(member),
                     "name": names.member(archive, member, None),
                     "admin": row.is_group_admin(member),
                 })
             })
             .collect();
-        let mut value = chat_json(&row, access);
+        let mut value = chat_json(lens, &row, access);
         value["description"] = json!(row.group_description);
         value["members"] = json!(members);
         value["can_send"] = json!(row.can_send());
@@ -481,8 +593,11 @@ async fn request_chat_access(shared: Arc<Shared>, args: Args) -> Answer {
     // The reason is never shown to the owner: the menu names only the chat,
     // as the archive has it.
     let _ = args.reason;
-    let found = chat.clone();
-    let row = read(&shared, &account, move |archive| visible(archive, &found)).await?;
+    let row = read(&shared, &account, move |lens| {
+        let chat = lens.resolve(&chat)?;
+        visible(lens.archive, &chat)
+    })
+    .await?;
     let mut state = shared.state();
     let allowed = state
         .account(&account)
@@ -518,7 +633,9 @@ async fn send_reply(shared: Arc<Shared>, args: Args) -> Answer {
     let reader = Arc::clone(&shared);
     let who = account.clone();
     let quoted = quoting.clone();
-    let (row, access) = read(&shared, &account, move |archive| {
+    let (row, access) = read(&shared, &account, move |lens| {
+        let archive = lens.archive;
+        let chat = lens.resolve(&chat)?;
         let (row, access) = readable(&reader, &who, archive, &chat)?;
         if !row.can_send() {
             return Err("This chat is read-only.".to_owned());
@@ -598,9 +715,10 @@ fn get_reply_status(shared: &Shared, args: Args) -> Answer {
 fn news(
     shared: &Shared,
     account: &AccountId,
-    archive: &Archive,
+    lens: &Lens,
     after: i64,
 ) -> Result<(i64, Vec<Value>, Vec<Value>), String> {
+    let archive = lens.archive;
     const LIMIT: usize = 100;
     let since = crate::util::now() - NEWS;
     let mut upto = archive.agent_cursor().map_err(database)?;
@@ -626,12 +744,13 @@ fn news(
                 let Ok(chat) = visible(archive, &message.chat) else {
                     continue;
                 };
-                chat_names.insert(message.chat.clone(), chat.name.clone());
-                chat.name
+                let name = lens.chat_name(&chat);
+                chat_names.insert(message.chat.clone(), name.clone());
+                name
             }
         };
-        let mut value = message_json(archive, &mut names, &message);
-        value["chat"] = json!(message.chat);
+        let mut value = message_json(lens, &mut names, &message);
+        value["chat"] = json!(lens.chat_handle(&message.chat));
         value["chat_name"] = json!(name);
         messages.push(value);
     }
@@ -642,8 +761,8 @@ fn news(
     {
         if let Ok(row) = visible(archive, &chat) {
             others.push(json!({
-                "id": row.id,
-                "name": row.name,
+                "id": lens.chat_handle(&row.id),
+                "name": lens.chat_name(&row),
                 "kind": kind(&row),
                 "unread": row.unread,
                 "marked_unread": row.marked_unread,
@@ -670,12 +789,12 @@ async fn wait_for_messages(shared: Arc<Shared>, args: Args) -> Answer {
         let reader = Arc::clone(&shared);
         let who = account.clone();
         let start = after;
-        let (upto, messages, others) = read(&shared, &account, move |archive| {
+        let (upto, messages, others) = read(&shared, &account, move |lens| {
             let after = match start {
                 Some(after) => after,
-                None => archive.agent_cursor().map_err(database)?,
+                None => lens.archive.agent_cursor().map_err(database)?,
             };
-            news(&reader, &who, archive, after)
+            news(&reader, &who, lens, after)
         })
         .await?;
         if after.is_none() {
