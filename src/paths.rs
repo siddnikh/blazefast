@@ -21,15 +21,15 @@ pub struct AppDirs {
 
 impl AppDirs {
     pub fn discover() -> Self {
-        match Self::of("zapfast") {
+        match Self::of("blazefast") {
             Some(dirs) => dirs,
             None => {
                 let fallback = std::env::current_dir().unwrap_or_default();
                 Self {
-                    config: fallback.join("zapfast-config"),
-                    state: fallback.join("zapfast-state"),
-                    cache: fallback.join("zapfast-cache"),
-                    runtime: fallback.join("zapfast-run"),
+                    config: fallback.join("blazefast-config"),
+                    state: fallback.join("blazefast-state"),
+                    cache: fallback.join("blazefast-cache"),
+                    runtime: fallback.join("blazefast-run"),
                 }
             }
         }
@@ -37,7 +37,7 @@ impl AppDirs {
 
     /// Standard platform directories for the app.
     fn of(name: &str) -> Option<Self> {
-        let project = ProjectDirs::from("me", "paolino", name)?;
+        let project = ProjectDirs::from("io.github", "siddnikh", name)?;
         let state = project
             .state_dir()
             .map(|path| path.to_path_buf())
@@ -229,7 +229,7 @@ impl AppDirs {
 
     /// Current-run log, replaced at startup.
     pub fn log_file(&self) -> PathBuf {
-        self.state.join("zapfast.log")
+        self.state.join("blazefast.log")
     }
 
     /// Panic log written before process exit.

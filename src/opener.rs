@@ -231,8 +231,8 @@ mod tests {
     fn file_uris_escape_what_a_path_segment_cannot_carry() {
         use linux::file_uri;
         assert_eq!(
-            file_uri(Path::new("/home/ada/.local/state/zapfast/zapfast.log")),
-            "file:///home/ada/.local/state/zapfast/zapfast.log"
+            file_uri(Path::new("/home/ada/.local/state/blazefast/blazefast.log")),
+            "file:///home/ada/.local/state/blazefast/blazefast.log"
         );
         assert_eq!(
             file_uri(Path::new("/home/José Ω/a#b%c.log")),

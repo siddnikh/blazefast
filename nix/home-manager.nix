@@ -8,12 +8,12 @@ self:
 let
   cfg = config.programs.zapfast;
   json = pkgs.formats.json { };
-  # paths.rs: ProjectDirs::from("me", "paolino", "zapfast").
+  # paths.rs: ProjectDirs::from("io.github", "siddnikh", "blazefast").
   configDir =
     if pkgs.stdenv.hostPlatform.isDarwin then
-      "${config.home.homeDirectory}/Library/Application Support/me.paolino.zapfast"
+      "${config.home.homeDirectory}/Library/Application Support/io.github.siddnikh.blazefast"
     else
-      "${config.xdg.configHome}/zapfast";
+      "${config.xdg.configHome}/blazefast";
   declared = json.generate "zapfast-settings.json" cfg.settings;
   jq = lib.getExe pkgs.jq;
   readSecret = key: path: ''

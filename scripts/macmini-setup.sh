@@ -132,7 +132,7 @@ sed -e "s|__APP__|$app|g" -e "s|__HOME__|$HOME|g" \
 plutil -lint "$agent" >/dev/null
 launchctl bootstrap "$domain" "$agent"
 echo "ZapFast is running in the menu bar. Its own log is"
-echo "~/Library/Application Support/me.paolino.zapfast/zapfast.log; what it prints"
+echo "~/Library/Application Support/io.github.siddnikh.blazefast/blazefast.log; what it prints"
 echo "before logging starts, a crash included, goes to $logs/agent.log."
 
 settings="$(pmset -g)"
