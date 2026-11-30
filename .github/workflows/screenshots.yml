@@ -56,7 +56,7 @@ jobs:
           agents agents
           agents-bottom agents,agents-end
           agents-tailnet agents-tailnet
-          agents-tailnet-bottom agents-tailnet,agents-end
+          agents-advanced agents-advanced,agents-end
           settings settings
           EOF
           ls -l shots
@@ -128,7 +128,7 @@ jobs:
           table() {
             echo "| Screen | Dark | Light |"
             echo "| --- | --- | --- |"
-            for name in chat agents agents-bottom agents-tailnet agents-tailnet-bottom settings; do
+            for name in chat agents agents-bottom agents-tailnet agents-advanced settings; do
               echo "| $name | <img src=\"$1/$name-dark.png\" width=\"420\"> | <img src=\"$1/$name-light.png\" width=\"420\"> |"
             done
           }
