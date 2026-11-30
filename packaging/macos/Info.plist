@@ -2,8 +2,8 @@
 <!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
 <plist version="1.0">
 <dict>
-    <key>CFBundleName</key><string>ZapFast</string>
-    <key>CFBundleDisplayName</key><string>ZapFast</string>
+    <key>CFBundleName</key><string>BlazeFast</string>
+    <key>CFBundleDisplayName</key><string>BlazeFast</string>
     <key>CFBundleIdentifier</key><string>io.github.siddnikh.blazefast</string>
     <key>CFBundleExecutable</key><string>blazefast</string>
     <key>CFBundleIconFile</key><string>blazefast</string>
@@ -16,8 +16,8 @@
     <!-- Draw on whichever GPU drives the screen on dual-GPU Intel Macs; without it a
          forced switch to the integrated GPU leaves windows blank until a relaunch. -->
     <key>NSSupportsAutomaticGraphicsSwitching</key><true/>
-    <key>NSMicrophoneUsageDescription</key><string>ZapFast uses the microphone for calls and for the voice messages you choose to send.</string>
-    <key>NSCameraUsageDescription</key><string>ZapFast uses the camera for the video calls you make and answer.</string>
-    <key>NSHumanReadableCopyright</key><string>© 2026 Carmine Paolino. Not affiliated with WhatsApp or Meta.</string>
+    <key>NSMicrophoneUsageDescription</key><string>BlazeFast uses the microphone for calls and for the voice messages you choose to send.</string>
+    <key>NSCameraUsageDescription</key><string>BlazeFast uses the camera for the video calls you make and answer.</string>
+    <key>NSHumanReadableCopyright</key><string>© 2026 Carmine Paolino and Siddharth Nikhil. Not affiliated with WhatsApp or Meta.</string>
 </dict>
 </plist>

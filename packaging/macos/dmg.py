@@ -8,13 +8,13 @@ the folder (READMEs, licences) is left out of the image. The image holds only
 the app, renamed NAME.app, and an Applications link, over a background drawn
 here at 1x and 2x.
 
-NAME defaults to the PRODUCT_NAME environment variable, else ZapFast. It names
+NAME defaults to the PRODUCT_NAME environment variable, else BlazeFast. It names
 the volume, the app in the image and the background's line of text.
 
 Needs dmgbuild and Pillow, which a virtual environment can provide:
 
-    python3 -m venv ~/.cache/zapfast-dmg-venv
-    ~/.cache/zapfast-dmg-venv/bin/pip install dmgbuild Pillow
+    python3 -m venv ~/.cache/blazefast-dmg-venv
+    ~/.cache/blazefast-dmg-venv/bin/pip install dmgbuild Pillow
 
 dmgbuild writes the Finder layout (.DS_Store) itself, so this runs headless and
 never scripts Finder. Scratch files go beside OUTPUT, not in the system's
@@ -206,7 +206,7 @@ def build(name: str, app: Path, output: Path, work: Path) -> None:
 
 def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__.splitlines()[0])
-    parser.add_argument("--name", default=os.environ.get("PRODUCT_NAME") or "ZapFast")
+    parser.add_argument("--name", default=os.environ.get("PRODUCT_NAME") or "BlazeFast")
     parser.add_argument("payload", type=Path)
     parser.add_argument("output", type=Path)
     arguments = parser.parse_args()
