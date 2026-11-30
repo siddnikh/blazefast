@@ -55,6 +55,15 @@ impl AgentAccess {
 }
 
 impl Archive {
+    /// A read-only connection with a fixture key, as `export_reader` opens
+    /// one with the keyring's.
+    #[cfg(test)]
+    pub(crate) fn reader_for_test(path: &std::path::Path, key: &[u8; 32]) -> anyhow::Result<Self> {
+        Ok(Self {
+            connection: super::encryption::read_only(path, key)?,
+        })
+    }
+
     pub fn agent_access(&self, chat: &str) -> Result<AgentAccess> {
         Ok(self
             .connection

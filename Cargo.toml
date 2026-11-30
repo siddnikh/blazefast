@@ -182,6 +182,18 @@ webp-animation = "0.10"
 # Encodes stickers made from pictures as still lossy WebP. Already included
 # through webp-animation, whose animation encoder always writes an animation.
 libwebp-sys2 = { version = "0.2", features = ["1_2"] }
+# The MCP server an owner can turn on to let AI agents read approved chats
+# and propose replies. Only the server side and its streamable HTTP
+# transport; no macros, clients or OAuth.
+rmcp = { version = "3.12", default-features = false, features = ["server", "transport-streamable-http-server"] }
+# Serves rmcp's tower service on 127.0.0.1 behind a bearer-token check. All
+# four are already in the tree at these versions.
+hyper = { version = "1", features = ["server", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+http-body-util = "0.1"
+bytes = "1"
+tower-service = "0.3"
+tokio-util = "0.7"
 # Shared foundation of Carmine's egui apps (github.com/crmne/fastframe). Every
 # crate comes from the same revision: fastframe 0.18.0 on egui 0.37, plus a
 # dependency update and fastframe-scroll leaving the Linux touchpad scale to

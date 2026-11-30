@@ -17,6 +17,11 @@ impl AgentSender {
         Self(commands)
     }
 
+    #[cfg(test)]
+    pub(crate) fn for_test(commands: mpsc::UnboundedSender<Command>) -> Self {
+        Self(commands)
+    }
+
     pub fn send_auto(
         &self,
         chat: ChatId,

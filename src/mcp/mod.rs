@@ -6,7 +6,15 @@
 //! chat's replies go out without asking. Those choices are made only in the
 //! window or the menu-bar item; nothing an agent sends can make them.
 
+pub mod hub;
+pub mod pending;
+pub mod server;
 pub mod text;
+pub mod token;
+pub mod tools;
+
+#[cfg(test)]
+mod tests;
 
 use tokio::sync::oneshot;
 

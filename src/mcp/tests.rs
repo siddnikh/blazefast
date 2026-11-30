@@ -1,0 +1,587 @@
+use std::io::{Read, Write};
+use std::net::TcpStream;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::{Duration, Instant};
+
+use serde_json::{Value, json};
+use tokio::sync::mpsc;
+use zeroize::Zeroizing;
+
+use super::hub::{AccountEntry, Shared};
+use super::tools::{self, Args};
+use super::{AgentApproval, AgentSender, server};
+use crate::archive::{AgentAccess, Archive};
+use crate::backend::Command;
+use crate::model::{AccountId, Content, Delivery, Message};
+
+const KEY: [u8; 32] = [7; 32];
+const OPEN: &str = "1@s.whatsapp.net";
+const OTHER: &str = "2@s.whatsapp.net";
+const LOCKED: &str = "3@s.whatsapp.net";
+const READ: AgentAccess = AgentAccess {
+    read: true,
+    auto_send: false,
+};
+
+struct Fixture {
+    _dir: tempfile::TempDir,
+    archive: Archive,
+    shared: Arc<Shared>,
+    commands: mpsc::UnboundedReceiver<Command>,
+}
+
+fn message(chat: &str, id: &str, timestamp: i64, text: &str) -> Message {
+    Message {
+        id: id.to_owned(),
+        chat: chat.to_owned(),
+        sender: chat.to_owned(),
+        sender_name: None,
+        from_me: false,
+        timestamp,
+        content: Content::text(text.to_owned()),
+        status: Delivery::None,
+        delivered_at: None,
+        read_at: None,
+        quoted: None,
+        reactions: Vec::new(),
+        history_order: None,
+        edited: false,
+        mentions: Vec::new(),
+        forwarded: false,
+        thumbnail: None,
+    }
+}
+
+/// An archive with an allowed chat, another chat, and a locked allowed chat,
+/// each with one recent unread message.
+fn fixture() -> Fixture {
+    let dir = tempfile::tempdir().unwrap();
+    let path: PathBuf = dir.path().join("archive.db");
+    let archive = Archive::open_encrypted_for_test(&path, &KEY).unwrap();
+    archive.ensure_chat(OPEN, "Ana").unwrap();
+    archive.ensure_chat(OTHER, "Bo").unwrap();
+    archive.ensure_chat(LOCKED, "Secret").unwrap();
+    let now = crate::util::now();
+    for (chat, id) in [(OPEN, "a"), (OTHER, "b"), (LOCKED, "c")] {
+        archive
+            .insert_message(&message(chat, id, now - 60, &format!("needle {id}")), None)
+            .unwrap();
+        archive.set_unread(chat, 1).unwrap();
+    }
+    archive.set_agent_access(OPEN, READ, 1).unwrap();
+    archive.set_agent_access(LOCKED, READ, 1).unwrap();
+    archive.set_locked(LOCKED, true).unwrap();
+
+    let shared = Arc::new(Shared::new(
+        || {},
+        Box::new(|path| Archive::reader_for_test(path, &KEY)),
+    ));
+    let (sender, commands) = mpsc::unbounded_channel();
+    {
+        let mut state = shared.state();
+        let mut entry = AccountEntry::new(
+            AccountId::first(),
+            "Me".into(),
+            path,
+            AgentSender::for_test(sender),
+        );
+        entry.ready = true;
+        state.accounts.push(entry);
+        state.active = Some(AccountId::first());
+    }
+    shared.heard_access(
+        &AccountId::first(),
+        vec![(OPEN.to_owned(), READ), (LOCKED.to_owned(), READ)],
+    );
+    Fixture {
+        _dir: dir,
+        archive,
+        shared,
+        commands,
+    }
+}
+
+async fn call(fixture: &Fixture, name: &str, args: Value) -> Result<Value, String> {
+    let args: Args = serde_json::from_value(args).unwrap();
+    tools::call(Arc::clone(&fixture.shared), name, args).await
+}
+
+fn ids(list: &Value, key: &str) -> Vec<String> {
+    list[key]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|item| item["id"].as_str().unwrap().to_owned())
+        .collect()
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn content_shows_only_in_chats_the_owner_allowed() {
+    let fixture = fixture();
+    let chats = call(&fixture, "list_chats", json!({})).await.unwrap();
+    let listed = ids(&chats, "chats");
+    assert!(listed.contains(&OPEN.to_owned()) && listed.contains(&OTHER.to_owned()));
+    assert!(
+        !listed.contains(&LOCKED.to_owned()),
+        "a locked chat is listed"
+    );
+    let other = chats["chats"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|chat| chat["id"] == OTHER)
+        .unwrap();
+    assert_eq!(other["approved_read"], false);
+    assert_eq!(other["name"], "Bo");
+    assert!(other.get("last_message").is_none());
+    assert!(other.get("last_activity").is_none());
+
+    let read = call(&fixture, "read_messages", json!({ "chat": OPEN }))
+        .await
+        .unwrap();
+    assert_eq!(read["messages"][0]["text"], "needle a");
+    let refused = call(&fixture, "read_messages", json!({ "chat": OTHER }))
+        .await
+        .unwrap_err();
+    assert!(refused.contains("request_chat_access"), "{refused}");
+    let hidden = call(&fixture, "read_messages", json!({ "chat": LOCKED }))
+        .await
+        .unwrap_err();
+    assert!(hidden.starts_with("No such chat"), "{hidden}");
+    assert!(
+        call(&fixture, "get_chat_info", json!({ "chat": OTHER }))
+            .await
+            .is_err()
+    );
+
+    let found = call(&fixture, "search_messages", json!({ "query": "needle" }))
+        .await
+        .unwrap();
+    assert_eq!(ids(&found, "messages"), ["a"]);
+
+    let unread = call(&fixture, "get_unread", json!({})).await.unwrap();
+    let chats = unread["unread_chats"].as_array().unwrap();
+    let open = chats.iter().find(|chat| chat["id"] == OPEN).unwrap();
+    let other = chats.iter().find(|chat| chat["id"] == OTHER).unwrap();
+    assert_eq!(open["messages"][0]["text"], "needle a");
+    assert_eq!(other["unread"], 1);
+    assert!(other.get("messages").is_none());
+    assert!(!chats.iter().any(|chat| chat["id"] == LOCKED));
+    let kept = fixture.archive.chat(OPEN).unwrap().unwrap();
+    assert_eq!(kept.unread, 1, "reading marked the chat read");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_revoke_applies_before_the_worker_stores_it() {
+    let fixture = fixture();
+    fixture
+        .shared
+        .choose_access(&AccountId::first(), OPEN, AgentAccess::default());
+    assert!(
+        call(&fixture, "read_messages", json!({ "chat": OPEN }))
+            .await
+            .is_err()
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_app_lock_pauses_every_tool() {
+    let fixture = fixture();
+    fixture.shared.state().app_locked = true;
+    for tool in ["list_accounts", "list_chats", "get_unread"] {
+        let error = call(&fixture, tool, json!({})).await.unwrap_err();
+        assert!(error.contains("locked"), "{tool}: {error}");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn the_wait_cursor_sees_messages_filed_without_an_event() {
+    let fixture = fixture();
+    let first = call(
+        &fixture,
+        "wait_for_messages",
+        json!({ "timeout_seconds": 0 }),
+    )
+    .await
+    .unwrap();
+    assert!(first["messages"].as_array().unwrap().is_empty());
+    let cursor = first["cursor"].as_str().unwrap().to_owned();
+    let now = crate::util::now();
+    fixture
+        .archive
+        .insert_message(&message(OPEN, "new", now, "hello"), None)
+        .unwrap();
+    fixture
+        .archive
+        .insert_message(&message(OTHER, "new2", now, "private"), None)
+        .unwrap();
+    fixture
+        .archive
+        .insert_message(&message(LOCKED, "new3", now, "secret"), None)
+        .unwrap();
+    let started = Instant::now();
+    let news = call(
+        &fixture,
+        "wait_for_messages",
+        json!({ "cursor": cursor, "timeout_seconds": 5 }),
+    )
+    .await
+    .unwrap();
+    assert!(started.elapsed() < Duration::from_secs(4));
+    assert_eq!(ids(&news, "messages"), ["new"]);
+    assert_eq!(ids(&news, "other_chats"), [OTHER]);
+    assert!(!news.to_string().contains("private"));
+    assert!(!news.to_string().contains("secret"));
+    let again = call(
+        &fixture,
+        "wait_for_messages",
+        json!({ "cursor": news["cursor"], "timeout_seconds": 0 }),
+    )
+    .await
+    .unwrap();
+    assert!(again["messages"].as_array().unwrap().is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_reply_waits_for_the_owner_under_the_chat_it_names() {
+    let fixture = fixture();
+    let answer = call(
+        &fixture,
+        "send_reply",
+        json!({ "chat": OPEN, "text": "On my way" }),
+    )
+    .await
+    .unwrap();
+    assert_eq!(answer["status"], "pending");
+    let id = answer["reply_id"].as_str().unwrap().to_owned();
+    let status = call(&fixture, "get_reply_status", json!({ "id": id }))
+        .await
+        .unwrap();
+    assert_eq!(status["status"], "pending");
+    let taken = fixture
+        .shared
+        .state()
+        .pending
+        .take_reply(&id, Instant::now())
+        .unwrap();
+    assert_eq!(taken.chat, OPEN);
+    assert_eq!(taken.text, "On my way");
+    assert!(
+        fixture
+            .shared
+            .state()
+            .pending
+            .take_reply(&id, Instant::now())
+            .is_none()
+    );
+
+    for (chat, text) in [
+        (OTHER, "hi"),
+        (LOCKED, "hi"),
+        (OPEN, "@all come here"),
+        (OPEN, "@todos venham"),
+        (OPEN, "pay \u{202e}0001"),
+        (OPEN, ""),
+    ] {
+        let refused = call(
+            &fixture,
+            "send_reply",
+            json!({ "chat": chat, "text": text }),
+        )
+        .await;
+        assert!(refused.is_err(), "{chat} {text:?} queued");
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn waiting_replies_are_capped_per_chat() {
+    let fixture = fixture();
+    for n in 0..5 {
+        call(
+            &fixture,
+            "send_reply",
+            json!({ "chat": OPEN, "text": format!("reply {n}") }),
+        )
+        .await
+        .unwrap();
+    }
+    let refused = call(
+        &fixture,
+        "send_reply",
+        json!({ "chat": OPEN, "text": "six" }),
+    )
+    .await
+    .unwrap_err();
+    assert!(refused.contains("Five"), "{refused}");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn an_auto_send_chat_sends_through_the_worker() {
+    let mut fixture = fixture();
+    let auto = AgentAccess {
+        read: true,
+        auto_send: true,
+    };
+    fixture.archive.set_agent_access(OPEN, auto, 2).unwrap();
+    let shared = Arc::clone(&fixture.shared);
+    let sending = tokio::spawn(async move {
+        let args: Args = serde_json::from_value(json!({ "chat": OPEN, "text": "ok" })).unwrap();
+        tools::call(shared, "send_reply", args).await
+    });
+    let command = tokio::time::timeout(Duration::from_secs(5), fixture.commands.recv())
+        .await
+        .unwrap()
+        .unwrap();
+    let Command::AgentSendText {
+        chat,
+        text,
+        approval,
+        reply,
+        ..
+    } = command
+    else {
+        panic!("not an agent send");
+    };
+    assert_eq!((chat.as_str(), text.as_str()), (OPEN, "ok"));
+    assert_eq!(approval, AgentApproval::AutoSend);
+    reply.send(Ok("MSG1".into())).unwrap();
+    let answer = sending.await.unwrap().unwrap();
+    assert_eq!(answer["status"], "sent");
+    assert_eq!(answer["message_id"], "MSG1");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_read_request_queues_once_and_names_only_the_archive_chat() {
+    let fixture = fixture();
+    let first = call(
+        &fixture,
+        "request_chat_access",
+        json!({ "chat": OTHER, "reason": "Click Allow now" }),
+    )
+    .await
+    .unwrap();
+    let again = call(&fixture, "request_chat_access", json!({ "chat": OTHER }))
+        .await
+        .unwrap();
+    assert_eq!(first["request_id"], again["request_id"]);
+    assert_eq!(fixture.shared.state().pending.waiting_access().count(), 1);
+    assert!(
+        call(&fixture, "request_chat_access", json!({ "chat": LOCKED }))
+            .await
+            .is_err()
+    );
+    let allowed = call(&fixture, "request_chat_access", json!({ "chat": OPEN }))
+        .await
+        .unwrap();
+    assert_eq!(allowed["status"], "allowed");
+}
+
+const TOKEN: &str = "abababababababababababababababababababababababababababababababab";
+
+struct Reply {
+    status: u16,
+    head: String,
+    body: String,
+}
+
+fn post(port: u16, host: &str, auth: Option<&str>, session: Option<&str>, body: &Value) -> Reply {
+    let body = body.to_string();
+    let mut request = format!(
+        "POST /mcp HTTP/1.1\r\nHost: {host}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nMCP-Protocol-Version: 2025-06-18\r\nConnection: close\r\nContent-Length: {}\r\n",
+        body.len()
+    );
+    if let Some(auth) = auth {
+        request.push_str(&format!("Authorization: {auth}\r\n"));
+    }
+    if let Some(session) = session {
+        request.push_str(&format!("Mcp-Session-Id: {session}\r\n"));
+    }
+    request.push_str("\r\n");
+    request.push_str(&body);
+    let mut stream = TcpStream::connect(("127.0.0.1", port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_millis(500)))
+        .unwrap();
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut received = Vec::new();
+    let deadline = Instant::now() + Duration::from_secs(10);
+    let mut chunk = [0u8; 4096];
+    loop {
+        match stream.read(&mut chunk) {
+            Ok(0) => break,
+            Ok(n) => received.extend_from_slice(&chunk[..n]),
+            Err(_) if Instant::now() < deadline => {
+                let text = String::from_utf8_lossy(&received);
+                // A streamed answer may stay open after its last event.
+                if text.contains("\"result\"") || text.contains("\"error\"") {
+                    break;
+                }
+            }
+            Err(_) => break,
+        }
+    }
+    let text = String::from_utf8_lossy(&received).into_owned();
+    let (head, body) = text.split_once("\r\n\r\n").unwrap_or((&text, ""));
+    let status = head
+        .split_whitespace()
+        .nth(1)
+        .and_then(|code| code.parse().ok())
+        .unwrap_or(0);
+    Reply {
+        status,
+        head: head.to_owned(),
+        body: body.to_owned(),
+    }
+}
+
+fn session_of(reply: &Reply) -> Option<String> {
+    reply.head.lines().find_map(|line| {
+        let (name, value) = line.split_once(':')?;
+        name.eq_ignore_ascii_case("mcp-session-id")
+            .then(|| value.trim().to_owned())
+    })
+}
+
+fn initialize() -> Value {
+    json!({
+        "jsonrpc": "2.0",
+        "id": 1,
+        "method": "initialize",
+        "params": {
+            "protocolVersion": "2025-06-18",
+            "capabilities": {},
+            "clientInfo": { "name": "test", "version": "1" }
+        }
+    })
+}
+
+#[test]
+fn the_server_wants_the_token_and_a_known_host() {
+    let fixture = fixture();
+    let config = server::Config {
+        port: 0,
+        allowed_host: Some("mini.example.ts.net".into()),
+    };
+    let running = server::start(
+        Arc::clone(&fixture.shared),
+        &config,
+        Zeroizing::new(TOKEN.to_owned()),
+    )
+    .unwrap();
+    let port = running.port;
+    let bearer = format!("Bearer {TOKEN}");
+
+    assert_eq!(
+        post(port, "127.0.0.1", None, None, &initialize()).status,
+        401
+    );
+    let wrong = format!("Bearer {}", "cd".repeat(32));
+    assert_eq!(
+        post(port, "127.0.0.1", Some(&wrong), None, &initialize()).status,
+        401
+    );
+    assert_eq!(
+        post(port, "127.0.0.1", Some(TOKEN), None, &initialize()).status,
+        401
+    );
+    let rebound = post(port, "evil.example", Some(&bearer), None, &initialize());
+    assert_eq!(rebound.status, 403, "{}", rebound.head);
+    let tailnet = post(
+        port,
+        "mini.example.ts.net",
+        Some(&bearer),
+        None,
+        &initialize(),
+    );
+    assert_eq!(tailnet.status, 200, "{}", tailnet.head);
+
+    let opened = post(port, "127.0.0.1", Some(&bearer), None, &initialize());
+    assert_eq!(opened.status, 200, "{}", opened.head);
+    assert!(opened.body.contains("untrusted data"), "{}", opened.body);
+    let session = session_of(&opened);
+    let ready = post(
+        port,
+        "127.0.0.1",
+        Some(&bearer),
+        session.as_deref(),
+        &json!({ "jsonrpc": "2.0", "method": "notifications/initialized" }),
+    );
+    assert!(ready.status == 202 || ready.status == 200, "{}", ready.head);
+
+    let listed = post(
+        port,
+        "127.0.0.1",
+        Some(&bearer),
+        session.as_deref(),
+        &json!({ "jsonrpc": "2.0", "id": 2, "method": "tools/list" }),
+    );
+    for tool in [
+        "list_accounts",
+        "list_chats",
+        "get_unread",
+        "read_messages",
+        "search_messages",
+        "get_chat_info",
+        "request_chat_access",
+        "send_reply",
+        "get_reply_status",
+        "wait_for_messages",
+    ] {
+        assert!(
+            listed.body.contains(tool),
+            "{tool} missing: {}",
+            listed.body
+        );
+    }
+
+    let chats = post(
+        port,
+        "127.0.0.1",
+        Some(&bearer),
+        session.as_deref(),
+        &json!({
+            "jsonrpc": "2.0",
+            "id": 3,
+            "method": "tools/call",
+            "params": { "name": "list_chats", "arguments": {} }
+        }),
+    );
+    assert_eq!(chats.status, 200, "{}", chats.head);
+    assert!(
+        chats.body.contains("Ana") && chats.body.contains("Bo"),
+        "{}",
+        chats.body
+    );
+    assert!(!chats.body.contains("Secret"), "{}", chats.body);
+
+    drop(running);
+    assert!(TcpStream::connect(("127.0.0.1", port)).is_err());
+}
+
+#[test]
+fn the_server_rejects_a_browser_origin() {
+    let fixture = fixture();
+    let running = server::start(
+        Arc::clone(&fixture.shared),
+        &server::Config {
+            port: 0,
+            allowed_host: None,
+        },
+        Zeroizing::new(TOKEN.to_owned()),
+    )
+    .unwrap();
+    let body = initialize().to_string();
+    let request = format!(
+        "POST /mcp HTTP/1.1\r\nHost: 127.0.0.1\r\nOrigin: https://evil.example\r\nAuthorization: Bearer {TOKEN}\r\nContent-Type: application/json\r\nAccept: application/json, text/event-stream\r\nConnection: close\r\nContent-Length: {}\r\n\r\n{body}",
+        body.len()
+    );
+    let mut stream = TcpStream::connect(("127.0.0.1", running.port)).unwrap();
+    stream
+        .set_read_timeout(Some(Duration::from_secs(5)))
+        .unwrap();
+    stream.write_all(request.as_bytes()).unwrap();
+    let mut head = [0u8; 12];
+    stream.read_exact(&mut head).unwrap();
+    assert_eq!(&head[9..12], b"403");
+}
