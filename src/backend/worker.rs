@@ -3242,9 +3242,7 @@ impl Worker {
         let store = match device_store::open(&path).await {
             Ok(store) => store,
             Err(error) => {
-                self.set_status(LinkStatus::Failed(format!(
-                    "Could not open the device store: {error}"
-                )));
+                self.set_status(LinkStatus::Failed(device_store::failure(&error)));
                 return;
             }
         };

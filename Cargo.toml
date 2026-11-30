@@ -100,6 +100,9 @@ base64 = "0.23"
 # SQLCipher encrypts the archive; the device store shares the same library.
 # Bundle OpenSSL so all release platforms use the same encryption provider.
 rusqlite = { version = "0.43", features = ["bundled-sqlcipher-vendored-openssl"] }
+# Keys the protocol library's own connections to the encrypted device store.
+# Already included through whatsapp-rust's storage, with the same SQLCipher.
+diesel = { version = "2.4", default-features = false, features = ["sqlite"] }
 keyring-core = "1"
 getrandom = "0.4"
 zeroize = "1"

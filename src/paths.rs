@@ -7,6 +7,7 @@ use std::path::{Path, PathBuf};
 
 use directories::ProjectDirs;
 
+use crate::archive::DatabaseKind;
 use crate::model::AccountId;
 
 #[derive(Clone, Debug)]
@@ -124,7 +125,8 @@ impl AppDirs {
     /// all of it can: a file already waiting at the destination stops the
     /// move before anything changes, and an encrypted archive moves only once
     /// its keyring key has been copied to the new folder's identity and read
-    /// back. SQLite's side files move before their database, so an
+    /// back, and so does an encrypted session. SQLite's side files move
+    /// before their database, so an
     /// interrupted move is finished by the next start rather than leaving a
     /// write-ahead log behind.
     ///
@@ -133,15 +135,15 @@ impl AppDirs {
     /// so a build from before 0.19 made them after the move (#620). Both stay
     /// as they are and the account folder is the one used.
     pub fn adopt_single_account(&self) -> std::io::Result<()> {
-        self.adopt_single_account_with(|from, to| {
-            crate::archive::copy_archive_key(from, to)
+        self.adopt_single_account_with(|kind, from, to| {
+            crate::archive::copy_key(kind, from, to)
                 .map_err(|error| std::io::Error::other(format!("{error:#}")))
         })
     }
 
     fn adopt_single_account_with(
         &self,
-        copy_key: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+        copy_key: impl FnMut(DatabaseKind, &Path, &Path) -> std::io::Result<()>,
     ) -> std::io::Result<()> {
         // Side files first: a database is only moved after its log.
         const DATABASES: [&str; 8] = [
@@ -187,7 +189,7 @@ impl AppDirs {
         &self,
         dest: &AccountDirs,
         pending: &[&str],
-        copy_key: impl FnOnce(&Path, &Path) -> std::io::Result<()>,
+        mut copy_key: impl FnMut(DatabaseKind, &Path, &Path) -> std::io::Result<()>,
     ) -> std::io::Result<()> {
         dest.ensure()?;
         // Refuse to mix two setups. Only an unrelated earlier file can be in
@@ -212,11 +214,23 @@ impl AppDirs {
         }
         let legacy_archive = self.state.join("archive.db");
         if legacy_archive.exists() {
-            copy_key(&legacy_archive, &dest.archive_db()).map_err(|error| {
-                std::io::Error::other(format!(
-                    "Could not move the archive's key to the new account folder, so the archive was left where it is: {error}"
-                ))
-            })?;
+            copy_key(DatabaseKind::Archive, &legacy_archive, &dest.archive_db()).map_err(
+                |error| {
+                    std::io::Error::other(format!(
+                        "Could not move the archive's key to the new account folder, so the archive was left where it is: {error}"
+                    ))
+                },
+            )?;
+        }
+        let legacy_session = self.state.join("session.db");
+        if legacy_session.exists() {
+            copy_key(DatabaseKind::Session, &legacy_session, &dest.session_db()).map_err(
+                |error| {
+                    std::io::Error::other(format!(
+                        "Could not move the session's key to the new account folder, so the session was left where it is: {error}"
+                    ))
+                },
+            )?;
         }
         for name in pending {
             std::fs::rename(self.state.join(name), dest.state.join(name))?;
@@ -600,14 +614,18 @@ mod tests {
         let root = root("single-account");
         let dirs = AppDirs::under(&root);
         dirs.ensure().unwrap();
-        std::fs::write(dirs.session_db(), b"session").unwrap();
+        // Plaintext, as every session from before 0.19 is: no key to copy.
+        std::fs::write(dirs.session_db(), b"SQLite format 3\0").unwrap();
         std::fs::write(dirs.archive_db(), b"SQLite format 3\0").unwrap();
         std::fs::create_dir_all(dirs.media_cache_dir()).unwrap();
         std::fs::write(dirs.media_cache_dir().join("photo.jpg"), b"photo").unwrap();
         std::fs::write(dirs.state.join("wallpaper.png"), b"wall").unwrap();
         dirs.adopt_single_account().unwrap();
         let account = dirs.account(&AccountId::first());
-        assert_eq!(std::fs::read(account.session_db()).unwrap(), b"session");
+        assert_eq!(
+            std::fs::read(account.session_db()).unwrap(),
+            b"SQLite format 3\0"
+        );
         assert_eq!(
             std::fs::read(account.archive_db()).unwrap(),
             b"SQLite format 3\0"
@@ -641,7 +659,7 @@ mod tests {
     fn an_archive_whose_key_cannot_move_stays_where_it_is() {
         let (root, dirs) = legacy("key-refused");
         let error = dirs
-            .adopt_single_account_with(|_, _| Err(std::io::Error::other("keyring locked")))
+            .adopt_single_account_with(|_, _, _| Err(std::io::Error::other("keyring locked")))
             .unwrap_err();
         assert!(error.to_string().contains("keyring locked"), "{error}");
         assert_eq!(
@@ -660,18 +678,54 @@ mod tests {
     }
 
     #[test]
+    fn a_session_whose_key_cannot_move_stays_where_it_is() {
+        let (root, dirs) = legacy("session-key-refused");
+        let error = dirs
+            .adopt_single_account_with(|kind, _, _| match kind {
+                DatabaseKind::Archive => Ok(()),
+                DatabaseKind::Session => Err(std::io::Error::other("keyring locked")),
+            })
+            .unwrap_err();
+        assert!(error.to_string().contains("session's key"), "{error}");
+        assert_eq!(std::fs::read(dirs.session_db()).unwrap(), b"session");
+        assert_eq!(
+            std::fs::read(dirs.archive_db()).unwrap(),
+            b"encrypted pages"
+        );
+        let account = dirs.account(&AccountId::first());
+        assert!(!account.archive_db().exists());
+        assert!(!account.session_db().exists());
+        std::fs::remove_dir_all(root).unwrap();
+    }
+
+    #[test]
     fn the_key_is_copied_before_the_archive_moves() {
         let (root, dirs) = legacy("key-first");
         let account = dirs.account(&AccountId::first());
-        let mut seen = None;
-        dirs.adopt_single_account_with(|from, to| {
-            // The archive is still at its old place while its key is copied.
+        let mut seen = Vec::new();
+        dirs.adopt_single_account_with(|kind, from, to| {
+            // Both databases are still at their old place while a key is copied.
+            assert!(dirs.archive_db().exists() && dirs.session_db().exists());
             assert!(from.exists() && !to.exists());
-            seen = Some((from.to_path_buf(), to.to_path_buf()));
+            seen.push((kind, from.to_path_buf(), to.to_path_buf()));
             Ok(())
         })
         .unwrap();
-        assert_eq!(seen, Some((dirs.archive_db(), account.archive_db())));
+        assert_eq!(
+            seen,
+            [
+                (
+                    DatabaseKind::Archive,
+                    dirs.archive_db(),
+                    account.archive_db()
+                ),
+                (
+                    DatabaseKind::Session,
+                    dirs.session_db(),
+                    account.session_db()
+                ),
+            ]
+        );
         assert_eq!(
             std::fs::read(account.archive_db()).unwrap(),
             b"encrypted pages"
@@ -681,7 +735,7 @@ mod tests {
             b"committed"
         );
         // A second start finds nothing left to move and asks for no key.
-        dirs.adopt_single_account_with(|_, _| panic!("nothing to copy"))
+        dirs.adopt_single_account_with(|_, _, _| panic!("nothing to copy"))
             .unwrap();
         std::fs::remove_dir_all(root).unwrap();
     }
@@ -697,7 +751,7 @@ mod tests {
             account.state.join("archive.db-wal"),
         )
         .unwrap();
-        dirs.adopt_single_account_with(|_, _| Ok(())).unwrap();
+        dirs.adopt_single_account_with(|_, _, _| Ok(())).unwrap();
         assert_eq!(
             std::fs::read(account.archive_db()).unwrap(),
             b"encrypted pages"
@@ -717,7 +771,7 @@ mod tests {
         account.ensure().unwrap();
         std::fs::write(account.session_db(), b"linked").unwrap();
         std::fs::write(account.archive_db(), b"another history").unwrap();
-        dirs.adopt_single_account_with(|_, _| panic!("no key is copied"))
+        dirs.adopt_single_account_with(|_, _, _| panic!("no key is copied"))
             .unwrap();
         assert_eq!(std::fs::read(dirs.session_db()).unwrap(), b"session");
         assert_eq!(
@@ -739,7 +793,7 @@ mod tests {
         account.ensure().unwrap();
         std::fs::write(account.archive_db(), b"another history").unwrap();
         let error = dirs
-            .adopt_single_account_with(|_, _| panic!("no key is copied"))
+            .adopt_single_account_with(|_, _, _| panic!("no key is copied"))
             .unwrap_err();
         assert_eq!(error.kind(), std::io::ErrorKind::AlreadyExists);
         assert_eq!(

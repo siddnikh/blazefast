@@ -2158,19 +2158,15 @@ impl App {
         let removed = self.accounts[index].id.clone();
         self.forget_call_of(&removed);
         let dirs = self.accounts[index].dirs.clone();
-        // The key outlives the archive only by mistake: forget it once the
-        // archive is gone, never before.
-        let key = crate::archive::archive_key_identity(&dirs.archive_db()).ok();
+        // A key outlives its database only by mistake: forget it once the
+        // database is gone, never before.
+        let keys = database_keys(&dirs);
         let state_error = std::fs::remove_dir_all(&dirs.state).err();
         let cache_error = std::fs::remove_dir_all(&dirs.cache)
             .err()
             .filter(|error| error.kind() != std::io::ErrorKind::NotFound);
-        if let Some(identity) = key
-            && !dirs.archive_db().exists()
-            && cfg!(not(test))
-            && let Err(error) = crate::archive::forget_archive_key(&identity)
-        {
-            log::warn!("could not delete a removed account's archive key: {error:#}");
+        if cfg!(not(test)) {
+            forget_removed_keys(keys, crate::archive::forget_key);
         }
         self.accounts.remove(index);
         if index < self.active {
@@ -11980,6 +11976,36 @@ impl App {
 /// Detects paste from the key release. egui consumes the press and emits a
 /// `Paste` event only for text, so image paste has no key-press event.
 /// Builds WhatsApp's full and short contact names. A first name is required.
+/// The keyring identities of an account's databases, while its folder exists.
+fn database_keys(dirs: &crate::paths::AccountDirs) -> Vec<(PathBuf, String)> {
+    use crate::archive::DatabaseKind;
+    [
+        (DatabaseKind::Archive, dirs.archive_db()),
+        (DatabaseKind::Session, dirs.session_db()),
+    ]
+    .into_iter()
+    .filter_map(|(kind, path)| {
+        crate::archive::key_identity(kind, &path)
+            .ok()
+            .map(|identity| (path, identity))
+    })
+    .collect()
+}
+
+fn forget_removed_keys(
+    keys: Vec<(PathBuf, String)>,
+    mut forget: impl FnMut(&str) -> anyhow::Result<()>,
+) {
+    for (database, identity) in keys {
+        if database.exists() {
+            continue;
+        }
+        if let Err(error) = forget(&identity) {
+            log::warn!("could not delete a removed account's database key: {error:#}");
+        }
+    }
+}
+
 fn compose_name(first: &str, last: &str) -> (Option<String>, Option<String>) {
     let first = first.trim();
     let last = last.trim();
@@ -19236,6 +19262,57 @@ mod tests {
         app.apply(Action::InstallUpdate, &ctx);
         assert!(matches!(app.update_download, DownloadState::Installing));
         assert!(!app.quit_requested, "wait for the helper before closing");
+    }
+
+    #[test]
+    fn removing_an_account_forgets_both_database_keys_once_they_are_gone() {
+        use crate::archive::DatabaseKind;
+        let root = tempfile::tempdir().unwrap();
+        let dirs = AppDirs::under(root.path()).account(&AccountId::first());
+        dirs.ensure().unwrap();
+        let store = keyring_core::mock::Store::new().unwrap();
+        for (kind, path) in [
+            (DatabaseKind::Archive, dirs.archive_db()),
+            (DatabaseKind::Session, dirs.session_db()),
+        ] {
+            crate::archive::key_in(kind, &path, &*store).unwrap();
+        }
+        let keys = database_keys(&dirs);
+        assert_eq!(keys.len(), 2);
+        assert_ne!(keys[0].1, keys[1].1);
+        assert!(keys[0].1.starts_with("archive-") && keys[1].1.starts_with("session-"));
+        let secret = |identity: &str| {
+            keyring_core::api::CredentialStoreApi::build(
+                &*store,
+                "rocks.zapfast.ZapFast",
+                identity,
+                None,
+            )
+            .unwrap()
+            .get_secret()
+        };
+
+        std::fs::write(dirs.session_db(), b"still here").unwrap();
+        forget_removed_keys(keys.clone(), |identity| {
+            crate::archive::forget_key_in(identity, &*store)
+        });
+        assert!(matches!(
+            secret(&keys[0].1),
+            Err(keyring_core::Error::NoEntry)
+        ));
+        assert!(
+            secret(&keys[1].1).is_ok(),
+            "a database still there keeps its key"
+        );
+
+        std::fs::remove_dir_all(&dirs.state).unwrap();
+        forget_removed_keys(keys.clone(), |identity| {
+            crate::archive::forget_key_in(identity, &*store)
+        });
+        assert!(matches!(
+            secret(&keys[1].1),
+            Err(keyring_core::Error::NoEntry)
+        ));
     }
 
     #[test]

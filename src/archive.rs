@@ -18,7 +18,12 @@ pub mod chat_export;
 pub use calls::CALL_LOG_LIMIT;
 mod drafts;
 mod encryption;
-pub use encryption::{archive_key_identity, copy_archive_key, forget_archive_key};
+pub use encryption::{
+    DatabaseKind, copy_key, database_key, forget_key, key_identity, key_pragma, keyed,
+    open_database,
+};
+#[cfg(test)]
+pub(crate) use encryption::{forget_key_in, key_in};
 mod favorites;
 pub use favorites::Favorite;
 mod labels;

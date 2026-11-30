@@ -316,7 +316,7 @@ fn pair_code_view(app: &mut App, ui: &mut egui::Ui, code: &str, phone: Option<&s
 
 /// Whether the archive's key is gone for good, rather than the keyring being
 /// locked or unavailable, which "Try again" can fix.
-fn archive_key_lost(message: &str) -> bool {
+pub(crate) fn archive_key_lost(message: &str) -> bool {
     message.contains("OS keyring key is missing")
         || message.contains("archive key in the OS keyring is invalid")
         || message.contains("could not be unlocked with its OS keyring key")

@@ -14,7 +14,7 @@ On Linux:
 | --- | --- | --- |
 | Settings | `~/.config/zapfast/settings.json` | JSON, safe to edit, or declared with the [Home Manager module](/download/); the app lock password and the locked-chats code are kept only as salted verifiers |
 | Account list | `~/.config/zapfast/accounts.json` | Which numbers are linked here and which one is showing |
-| Session keys | `~/.local/state/zapfast/accounts/<id>/session.db` | Deleting it unlinks that number |
+| Session keys | `~/.local/state/zapfast/accounts/<id>/session.db` | Encrypted; deleting it unlinks that number |
 | Message archive | `~/.local/state/zapfast/accounts/<id>/archive.db` | Encrypted; the only copy of history WhatsApp will not send again |
 | Per-number settings | `~/.local/state/zapfast/accounts/<id>/settings.json` | Notifications, receipts, typing, automatic downloads, background history, the last open chat, the chat-list chip or label, and the wallpaper |
 | Stickers and packs | `~/.local/state/zapfast/accounts/<id>/stickers/` | Plain WebP files; each pack is a folder |
@@ -86,11 +86,19 @@ uses the permissions inherited from your user profile.
 
 ## Archive encryption
 
-The message archive is a SQLCipher database. Its key is a random 256-bit
-secret in the OS credential store: Secret Service on Linux (GNOME Keyring, or
-KeePassXC with Secret Service enabled), Keychain on macOS, or Windows
-Credential Manager. Back up both the archive and its keyring entry: copying
-only `archive.db` to another computer is not enough.
+The message archive and the session keys (`session.db`, the linked device's
+identity and Signal keys) are SQLCipher databases. Each has its own random
+256-bit key in the OS credential store: Secret Service on Linux (GNOME
+Keyring, or KeePassXC with Secret Service enabled), Keychain on macOS, or
+Windows Credential Manager. Back up both the archive and its keyring entry:
+copying only `archive.db` to another computer is not enough. A `session.db`
+from an earlier version is encrypted in place the next time ZapFast starts.
+
+If the session's key is missing, the keyring is locked, or the key does not
+open it, ZapFast says so on the linking screen and leaves `session.db` as it
+is. It never makes a new session in its place, since that would unlink this
+computer; unlock or restore the keyring and click **Try again**, or remove the
+computer from **Linked devices** on the phone and link again.
 
 If the keyring is locked or unavailable, unlock it and click **Retry**;
 ZapFast keeps the archive intact and waits before connecting. It never saves
@@ -105,8 +113,8 @@ shows the linking screen; linking again brings recent history back from your
 phone. Remove the old ZapFast entry under **Linked devices** on the phone
 afterwards.
 
-Only the archive and its SQLite journal are encrypted. Session keys,
-downloaded media, profile pictures, stickers, and settings are ordinary files;
+Only the archive, the session keys and their SQLite journals are encrypted.
+Downloaded media, profile pictures, stickers, and settings are ordinary files;
 use full-disk encryption for those, and for swap and backups. Keyring
 unlocking does not protect against software running as you while you are
 logged in.

@@ -1,4 +1,5 @@
-//! SQLCipher archive storage and automatic OS-keyring unlock.
+//! SQLCipher storage for the archive and the device session, unlocked
+//! automatically with a key from the OS keyring.
 
 use std::{fs, io::Read, path::Path};
 
@@ -9,6 +10,96 @@ use sha2::{Digest, Sha256};
 use zeroize::Zeroizing;
 
 const HEADER: &[u8; 16] = b"SQLite format 3\0";
+const SERVICE: &str = "rocks.zapfast.ZapFast";
+
+/// An encrypted database of an account, each with a key of its own.
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum DatabaseKind {
+    /// `archive.db`, the message history.
+    Archive,
+    /// `session.db`, the linked device's identity and Signal keys.
+    Session,
+}
+
+/// What failures say. The session's wording must never match what the
+/// linking screen reads as a lost archive key (`archive_key_lost`), which
+/// offers to start over: that would set the archive aside and unlink.
+struct Messages {
+    no_parent: &'static str,
+    open_entry: &'static str,
+    invalid: &'static str,
+    missing: &'static str,
+    generate: &'static str,
+    save: &'static str,
+    verify_saved: &'static str,
+    not_retained: &'static str,
+    verify_copied: &'static str,
+    copy_not_retained: &'static str,
+    unsupported: &'static str,
+    unlock: &'static str,
+    busy: &'static str,
+    integrity: &'static str,
+    replace: &'static str,
+    not_utf8: &'static str,
+}
+
+const ARCHIVE: Messages = Messages {
+    no_parent: "Archive has no parent directory",
+    open_entry: "The OS keyring could not open ZapFast's archive key",
+    invalid: "The archive key in the OS keyring is invalid",
+    missing: "The archive is encrypted but its OS keyring key is missing. Restore the original keyring; the archive has not been changed",
+    generate: "Could not generate an archive key",
+    save: "Could not save the archive key in the OS keyring",
+    verify_saved: "Could not verify the saved archive key",
+    not_retained: "The OS keyring did not retain the archive key",
+    verify_copied: "Could not verify the copied archive key",
+    copy_not_retained: "The OS keyring did not retain the copied archive key",
+    unsupported: "This build does not support encrypted archives",
+    unlock: "The archive could not be unlocked with its OS keyring key",
+    busy: "Close other programs using the archive before migrating it",
+    integrity: "The encrypted archive failed its integrity check",
+    replace: "Could not replace the archive with its encrypted copy",
+    not_utf8: "Archive path is not UTF-8",
+};
+
+const SESSION: Messages = Messages {
+    no_parent: "The device session has no parent directory",
+    open_entry: "The OS keyring could not open ZapFast's session key",
+    invalid: "The session key saved in the OS keyring has the wrong length",
+    missing: "The device session is encrypted but the OS keyring no longer holds its key. Restore the original keyring; the session has not been changed",
+    generate: "Could not generate a session key",
+    save: "Could not save the session key in the OS keyring",
+    verify_saved: "Could not verify the saved session key",
+    not_retained: "The OS keyring did not retain the session key",
+    verify_copied: "Could not verify the copied session key",
+    copy_not_retained: "The OS keyring did not retain the copied session key",
+    unsupported: "This build does not support an encrypted device session",
+    unlock: "The OS keyring's session key does not open the device session",
+    busy: "Close other programs using the device session before encrypting it",
+    integrity: "The encrypted device session failed its integrity check",
+    replace: "Could not replace the device session with its encrypted copy",
+    not_utf8: "The device session's path is not UTF-8",
+};
+
+impl DatabaseKind {
+    fn prefix(self) -> &'static str {
+        match self {
+            Self::Archive => "archive",
+            Self::Session => "session",
+        }
+    }
+
+    fn messages(self) -> &'static Messages {
+        match self {
+            Self::Archive => &ARCHIVE,
+            Self::Session => &SESSION,
+        }
+    }
+
+    fn parent(self, path: &Path) -> Result<&Path> {
+        path.parent().context(self.messages().no_parent)
+    }
+}
 
 fn plaintext(path: &Path) -> Result<bool> {
     let mut file = match fs::File::open(path) {
@@ -25,35 +116,47 @@ fn plaintext(path: &Path) -> Result<bool> {
 }
 
 pub(super) fn key_for(path: &Path) -> Result<Zeroizing<[u8; 32]>> {
-    let parent = path.parent().context("Archive has no parent directory")?;
-    fs::create_dir_all(parent)?;
-    let store = platform_store()?;
-    let entry = store
-        .build("rocks.zapfast.ZapFast", &identity_for(parent)?, None)
-        .map_err(keyring_error)
-        .context("The OS keyring could not open ZapFast's archive key")?;
-    key_from_entry(path, &entry)
+    key_in(DatabaseKind::Archive, path, &*platform_store()?)
 }
 
-/// Copies the keyring entry when an archive moves to another folder.
-pub fn copy_archive_key(old_archive: &Path, new_archive: &Path) -> Result<()> {
-    if plaintext(old_archive)? {
+/// The key of the database at `path`, made and saved when it has none yet
+/// and the database is not encrypted. Never replaces the key of an
+/// encrypted database.
+pub fn database_key(kind: DatabaseKind, path: &Path) -> Result<Zeroizing<[u8; 32]>> {
+    key_in(kind, path, &*platform_store()?)
+}
+
+pub(crate) fn key_in(
+    kind: DatabaseKind,
+    path: &Path,
+    store: &dyn CredentialStoreApi,
+) -> Result<Zeroizing<[u8; 32]>> {
+    let parent = kind.parent(path)?;
+    fs::create_dir_all(parent)?;
+    let entry = store
+        .build(SERVICE, &identity_for(kind, parent)?, None)
+        .map_err(keyring_error)
+        .context(kind.messages().open_entry)?;
+    key_from_entry(kind, path, &entry)
+}
+
+/// Copies the keyring entry when a database moves to another folder.
+pub fn copy_key(kind: DatabaseKind, old: &Path, new: &Path) -> Result<()> {
+    if plaintext(old)? {
         return Ok(());
     }
-    copy_archive_key_in(old_archive, new_archive, &*platform_store()?)
+    copy_key_in(kind, old, new, &*platform_store()?)
 }
 
-fn copy_archive_key_in(
-    old_archive: &Path,
-    new_archive: &Path,
+pub(crate) fn copy_key_in(
+    kind: DatabaseKind,
+    old: &Path,
+    new: &Path,
     store: &dyn CredentialStoreApi,
 ) -> Result<()> {
-    let old_parent = old_archive
-        .parent()
-        .context("Archive has no parent directory")?;
-    let new_parent = new_archive
-        .parent()
-        .context("Archive has no parent directory")?;
+    let messages = kind.messages();
+    let old_parent = kind.parent(old)?;
+    let new_parent = kind.parent(new)?;
     if !old_parent.exists() {
         return Ok(());
     }
@@ -62,24 +165,18 @@ fn copy_archive_key_in(
         return Ok(());
     }
     let old_entry = store
-        .build("rocks.zapfast.ZapFast", &identity_for(old_parent)?, None)
+        .build(SERVICE, &identity_for(kind, old_parent)?, None)
         .map_err(keyring_error)
-        .context("The OS keyring could not open ZapFast's archive key")?;
+        .context(messages.open_entry)?;
     let key = match old_entry.get_secret() {
         Ok(secret) => {
-            ensure!(
-                secret.len() == 32,
-                "The archive key in the OS keyring is invalid"
-            );
+            ensure!(secret.len() == 32, "{}", messages.invalid);
             let mut key = Zeroizing::new([0; 32]);
             key.copy_from_slice(&secret);
             key
         }
         Err(keyring_core::Error::NoEntry) => {
-            ensure!(
-                plaintext(old_archive)?,
-                "The archive is encrypted but its OS keyring key is missing. Restore the original keyring; the archive has not been changed"
-            );
+            ensure!(plaintext(old)?, "{}", messages.missing);
             return Ok(());
         }
         Err(error) => {
@@ -87,32 +184,37 @@ fn copy_archive_key_in(
         }
     };
     let new_entry = store
-        .build("rocks.zapfast.ZapFast", &identity_for(new_parent)?, None)
+        .build(SERVICE, &identity_for(kind, new_parent)?, None)
         .map_err(keyring_error)
-        .context("The OS keyring could not open ZapFast's archive key")?;
+        .context(messages.open_entry)?;
     new_entry
         .set_secret(key.as_ref())
         .map_err(keyring_error)
-        .context("Could not save the archive key in the OS keyring")?;
-    // Read back before the only copy of the history moves under this key.
+        .context(messages.save)?;
+    // Read back before the only copy of the data moves under this key.
     let saved = Zeroizing::new(
         new_entry
             .get_secret()
             .map_err(keyring_error)
-            .context("Could not verify the copied archive key")?,
+            .context(messages.verify_copied)?,
     );
     ensure!(
         saved.as_slice() == key.as_ref(),
-        "The OS keyring did not retain the copied archive key"
+        "{}",
+        messages.copy_not_retained
     );
     Ok(())
 }
 
-/// Deletes the keyring entry of an archive folder that is gone for good,
-/// such as a removed account's. Never call it while the archive exists.
-pub fn forget_archive_key(identity: &str) -> Result<()> {
-    let entry = platform_store()?
-        .build("rocks.zapfast.ZapFast", identity, None)
+/// Deletes the keyring entry of a database folder that is gone for good,
+/// such as a removed account's. Never call it while the database exists.
+pub fn forget_key(identity: &str) -> Result<()> {
+    forget_key_in(identity, &*platform_store()?)
+}
+
+pub(crate) fn forget_key_in(identity: &str, store: &dyn CredentialStoreApi) -> Result<()> {
+    let entry = store
+        .build(SERVICE, identity, None)
         .map_err(keyring_error)?;
     match entry.delete_credential() {
         Ok(()) | Err(keyring_core::Error::NoEntry) => Ok(()),
@@ -120,17 +222,18 @@ pub fn forget_archive_key(identity: &str) -> Result<()> {
     }
 }
 
-/// The keyring identity of the archive at `path`, while its folder exists.
-pub fn archive_key_identity(path: &Path) -> Result<String> {
-    identity_for(path.parent().context("Archive has no parent directory")?)
+/// The keyring identity of the database at `path`, while its folder exists.
+pub fn key_identity(kind: DatabaseKind, path: &Path) -> Result<String> {
+    identity_for(kind, kind.parent(path)?)
 }
 
-fn identity_for(parent: &Path) -> Result<String> {
+fn identity_for(kind: DatabaseKind, parent: &Path) -> Result<String> {
     // Separate profiles must not overwrite each other's keys. The credential
     // label contains a digest, never a user path, phone number or message data.
     let digest = Sha256::digest(parent.canonicalize()?.as_os_str().as_encoded_bytes());
     Ok(format!(
-        "archive-{}",
+        "{}-{}",
+        kind.prefix(),
         digest
             .iter()
             .map(|byte| format!("{byte:02x}"))
@@ -151,30 +254,29 @@ fn platform_store() -> Result<std::sync::Arc<dyn CredentialStoreApi>> {
         as std::sync::Arc<dyn CredentialStoreApi>)
 }
 
-fn key_from_entry(path: &Path, entry: &keyring_core::Entry) -> Result<Zeroizing<[u8; 32]>> {
+fn key_from_entry(
+    kind: DatabaseKind,
+    path: &Path,
+    entry: &keyring_core::Entry,
+) -> Result<Zeroizing<[u8; 32]>> {
+    let messages = kind.messages();
     match entry.get_secret() {
         Ok(secret) => {
             let secret = Zeroizing::new(secret);
             // Start over moves the unreadable archive aside but leaves its
             // credential behind. Replace an invalid credential only when no
-            // archive remains at this path, never while protecting an archive.
+            // database remains at this path, never while protecting one.
             if secret.len() != 32 && !path.try_exists()? {
-                return create_key(entry);
+                return create_key(kind, entry);
             }
-            ensure!(
-                secret.len() == 32,
-                "The archive key in the OS keyring is invalid"
-            );
+            ensure!(secret.len() == 32, "{}", messages.invalid);
             let mut key = Zeroizing::new([0; 32]);
             key.copy_from_slice(&secret);
             Ok(key)
         }
         Err(keyring_core::Error::NoEntry) => {
-            ensure!(
-                plaintext(path)?,
-                "The archive is encrypted but its OS keyring key is missing. Restore the original keyring; the archive has not been changed"
-            );
-            create_key(entry)
+            ensure!(plaintext(path)?, "{}", messages.missing);
+            create_key(kind, entry)
         }
         Err(error) => {
             Err(keyring_error(error)).context("Unlock your OS keyring and restart ZapFast")
@@ -206,23 +308,25 @@ fn keyring_error(error: keyring_core::Error) -> anyhow::Error {
     }
 }
 
-fn create_key(entry: &keyring_core::Entry) -> Result<Zeroizing<[u8; 32]>> {
+fn create_key(kind: DatabaseKind, entry: &keyring_core::Entry) -> Result<Zeroizing<[u8; 32]>> {
+    let messages = kind.messages();
     let mut key = Zeroizing::new([0; 32]);
-    getrandom::fill(key.as_mut()).context("Could not generate an archive key")?;
+    getrandom::fill(key.as_mut()).context(messages.generate)?;
     entry
         .set_secret(key.as_ref())
         .map_err(keyring_error)
-        .context("Could not save the archive key in the OS keyring")?;
-    // Read back before touching the only copy of the message history.
+        .context(messages.save)?;
+    // Read back before touching the only copy of the data.
     let saved = Zeroizing::new(
         entry
             .get_secret()
             .map_err(keyring_error)
-            .context("Could not verify the saved archive key")?,
+            .context(messages.verify_saved)?,
     );
     ensure!(
         saved.as_slice() == key.as_ref(),
-        "The OS keyring did not retain the archive key"
+        "{}",
+        messages.not_retained
     );
     Ok(key)
 }
@@ -238,34 +342,49 @@ fn key_literal(key: &[u8; 32]) -> Zeroizing<String> {
     literal
 }
 
-fn keyed(path: &Path, key: &[u8; 32]) -> Result<Connection> {
-    unlock(Connection::open(path)?, key)
+/// The statement that keys a fresh connection, for connections this module
+/// does not open. It names the same raw key the migration encrypts with.
+pub fn key_pragma(key: &[u8; 32]) -> Zeroizing<String> {
+    let literal = key_literal(key);
+    let mut statement = Zeroizing::new(String::with_capacity(literal.len() + 16));
+    statement.push_str("PRAGMA key = \"");
+    statement.push_str(&literal);
+    statement.push_str("\";");
+    statement
+}
+
+/// Opens an encrypted database that must already exist.
+pub fn keyed(kind: DatabaseKind, path: &Path, key: &[u8; 32]) -> Result<Connection> {
+    unlock(
+        kind,
+        Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?,
+        key,
+    )
 }
 
 /// Opens an existing archive for an export without migrating or creating any data.
 pub(super) fn read_only(path: &Path, key: &[u8; 32]) -> Result<Connection> {
     unlock(
+        DatabaseKind::Archive,
         Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_ONLY)?,
         key,
     )
 }
 
-/// Applies the supplied SQLCipher key and verifies a page before allowing archive access.
-fn unlock(connection: Connection, key: &[u8; 32]) -> Result<Connection> {
+/// Applies the supplied SQLCipher key and verifies a page before allowing access.
+fn unlock(kind: DatabaseKind, connection: Connection, key: &[u8; 32]) -> Result<Connection> {
+    let messages = kind.messages();
     connection.pragma_update(None, "key", &*key_literal(key))?;
     let version: String = connection
         .query_row("PRAGMA cipher_version", [], |row| row.get(0))
-        .context("This build does not support encrypted archives")?;
-    ensure!(
-        !version.is_empty(),
-        "This build does not support encrypted archives"
-    );
+        .context(messages.unsupported)?;
+    ensure!(!version.is_empty(), "{}", messages.unsupported);
     // PRAGMA key alone does not verify a key. Read a page before any migration.
     connection
         .query_row("SELECT count(*) FROM sqlite_master", [], |row| {
             row.get::<_, i64>(0)
         })
-        .context("The archive could not be unlocked with its OS keyring key")?;
+        .context(messages.unlock)?;
     connection.pragma_update(None, "temp_store", "MEMORY")?;
     Ok(connection)
 }
@@ -283,69 +402,78 @@ fn private_file(path: &Path) -> Result<()> {
 }
 
 pub(super) fn open(path: &Path, key: &[u8; 32]) -> Result<Connection> {
-    if let Some(parent) = path.parent() {
-        fs::create_dir_all(parent)?;
-    }
+    open_database(DatabaseKind::Archive, path, key)
+}
+
+/// Opens the database at `path` with `key`: an empty private file when there
+/// is none, a plaintext one encrypted in place first. Never falls back to
+/// plaintext.
+pub fn open_database(kind: DatabaseKind, path: &Path, key: &[u8; 32]) -> Result<Connection> {
+    encrypt_in_place(kind, path, key)?;
+    let connection = unlock(kind, Connection::open(path)?, key)?;
     let staging = path.with_extension("db.encrypting");
-    if !path.exists() {
-        private_file(path)?;
-    } else if fs::metadata(path)?.len() > 0 && plaintext(path)? {
-        // Keep the original authoritative until the exported copy is complete.
-        // Switching away from WAL folds in committed pages and removes sidecars
-        // before replacing the main file. An interruption leaves the original
-        // usable, with at most an encrypted staging file to discard next time.
-        let source = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
-        let mode: String =
-            source.query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))?;
-        ensure!(
-            mode == "delete",
-            "Close other programs using the archive before migrating it"
-        );
-        source.pragma_update(None, "temp_store", "MEMORY")?;
-        if staging.try_exists()? {
-            fs::remove_file(&staging)?;
-        }
-        private_file(&staging)?;
-        source.execute(
-            "ATTACH DATABASE ?1 AS encrypted KEY ?2",
-            rusqlite::params![
-                staging.to_str().context("Archive path is not UTF-8")?,
-                &*key_literal(key)
-            ],
-        )?;
-        source.query_row("SELECT sqlcipher_export('encrypted')", [], |_| Ok(()))?;
-        // sqlcipher_export does not copy SQLite's application/user version.
-        for pragma in ["user_version", "application_id"] {
-            let value: i64 = source.pragma_query_value(None, pragma, |row| row.get(0))?;
-            source.pragma_update(Some("encrypted"), pragma, value)?;
-        }
-        source.execute_batch("DETACH DATABASE encrypted")?;
-        let verified = keyed(&staging, key)?;
-        let integrity: String =
-            verified.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
-        ensure!(
-            integrity == "ok",
-            "The encrypted archive failed its integrity check"
-        );
-        drop(verified);
-        drop(source);
-        // FlushFileBuffers on Windows requires a writable handle.
-        fs::OpenOptions::new()
-            .write(true)
-            .open(&staging)?
-            .sync_all()?;
-        fs::rename(&staging, path)
-            .context("Could not replace the archive with its encrypted copy")?;
-        #[cfg(unix)]
-        if let Some(parent) = path.parent() {
-            fs::File::open(parent)?.sync_all()?;
-        }
-    }
-    let connection = keyed(path, key)?;
     if staging.try_exists()? {
         fs::remove_file(staging)?;
     }
     Ok(connection)
+}
+
+/// Creates a missing database as an empty private file, or replaces a
+/// plaintext one with an encrypted copy.
+fn encrypt_in_place(kind: DatabaseKind, path: &Path, key: &[u8; 32]) -> Result<()> {
+    let messages = kind.messages();
+    if let Some(parent) = path.parent() {
+        fs::create_dir_all(parent)?;
+    }
+    if !path.exists() {
+        return private_file(path);
+    }
+    if fs::metadata(path)?.len() == 0 || !plaintext(path)? {
+        return Ok(());
+    }
+    let staging = path.with_extension("db.encrypting");
+    // Keep the original authoritative until the exported copy is complete.
+    // Switching away from WAL folds in committed pages and removes sidecars
+    // before replacing the main file. An interruption leaves the original
+    // usable, with at most an encrypted staging file to discard next time.
+    let source = Connection::open_with_flags(path, OpenFlags::SQLITE_OPEN_READ_WRITE)?;
+    let mode: String = source.query_row("PRAGMA journal_mode = DELETE", [], |row| row.get(0))?;
+    ensure!(mode == "delete", "{}", messages.busy);
+    source.pragma_update(None, "temp_store", "MEMORY")?;
+    if staging.try_exists()? {
+        fs::remove_file(&staging)?;
+    }
+    private_file(&staging)?;
+    source.execute(
+        "ATTACH DATABASE ?1 AS encrypted KEY ?2",
+        rusqlite::params![
+            staging.to_str().context(messages.not_utf8)?,
+            &*key_literal(key)
+        ],
+    )?;
+    source.query_row("SELECT sqlcipher_export('encrypted')", [], |_| Ok(()))?;
+    // sqlcipher_export does not copy SQLite's application/user version.
+    for pragma in ["user_version", "application_id"] {
+        let value: i64 = source.pragma_query_value(None, pragma, |row| row.get(0))?;
+        source.pragma_update(Some("encrypted"), pragma, value)?;
+    }
+    source.execute_batch("DETACH DATABASE encrypted")?;
+    let verified = unlock(kind, Connection::open(&staging)?, key)?;
+    let integrity: String = verified.query_row("PRAGMA integrity_check", [], |row| row.get(0))?;
+    ensure!(integrity == "ok", "{}", messages.integrity);
+    drop(verified);
+    drop(source);
+    // FlushFileBuffers on Windows requires a writable handle.
+    fs::OpenOptions::new()
+        .write(true)
+        .open(&staging)?
+        .sync_all()?;
+    fs::rename(&staging, path).context(messages.replace)?;
+    #[cfg(unix)]
+    if let Some(parent) = path.parent() {
+        fs::File::open(parent)?.sync_all()?;
+    }
+    Ok(())
 }
 
 #[cfg(test)]
@@ -368,8 +496,11 @@ mod tests {
         let path = directory.path().join("archive.db");
         let store = keyring_core::mock::Store::new().unwrap();
         let entry = store.build("zapfast-test", "archive", None).unwrap();
-        let key = key_from_entry(&path, &entry).unwrap();
-        assert_eq!(*key, *key_from_entry(&path, &entry).unwrap());
+        let key = key_from_entry(DatabaseKind::Archive, &path, &entry).unwrap();
+        assert_eq!(
+            *key,
+            *key_from_entry(DatabaseKind::Archive, &path, &entry).unwrap()
+        );
         let connection = open(&path, &key).unwrap();
         connection
             .execute_batch(
@@ -380,7 +511,7 @@ mod tests {
         let original = fs::read(&path).unwrap();
         entry.delete_credential().unwrap();
         assert!(
-            key_from_entry(&path, &entry)
+            key_from_entry(DatabaseKind::Archive, &path, &entry)
                 .unwrap_err()
                 .to_string()
                 .contains("missing")
@@ -392,7 +523,7 @@ mod tests {
         assert_eq!(fs::read(&path).unwrap(), original);
         entry.set_secret(&[1; 12]).unwrap();
         assert!(
-            key_from_entry(&path, &entry)
+            key_from_entry(DatabaseKind::Archive, &path, &entry)
                 .unwrap_err()
                 .to_string()
                 .contains("invalid")
@@ -405,12 +536,55 @@ mod tests {
             std::io::Error::other("locked"),
         )));
         assert!(
-            key_from_entry(&path, &entry)
+            key_from_entry(DatabaseKind::Archive, &path, &entry)
                 .unwrap_err()
                 .to_string()
                 .contains("Unlock")
         );
         assert_eq!(fs::read(&path).unwrap(), original);
+    }
+
+    #[test]
+    fn the_archive_and_the_session_of_one_folder_have_separate_keys() {
+        let directory = directory();
+        let archive = directory.path().join("archive.db");
+        let session = directory.path().join("session.db");
+        let archive_identity = key_identity(DatabaseKind::Archive, &archive).unwrap();
+        let session_identity = key_identity(DatabaseKind::Session, &session).unwrap();
+        assert_ne!(archive_identity, session_identity);
+        assert!(archive_identity.starts_with("archive-"));
+        assert_eq!(
+            session_identity.strip_prefix("session-"),
+            archive_identity.strip_prefix("archive-")
+        );
+        let store = keyring_core::mock::Store::new().unwrap();
+        let archive_key = key_in(DatabaseKind::Archive, &archive, &*store).unwrap();
+        let session_key = key_in(DatabaseKind::Session, &session, &*store).unwrap();
+        assert_ne!(*archive_key, *session_key);
+        assert_eq!(
+            *key_in(DatabaseKind::Session, &session, &*store).unwrap(),
+            *session_key
+        );
+    }
+
+    #[test]
+    fn a_moved_session_keeps_its_key() {
+        let directory = directory();
+        let old = directory.path().join("session.db");
+        let new = directory.path().join("accounts/1/session.db");
+        let store = keyring_core::mock::Store::new().unwrap();
+        let key = key_in(DatabaseKind::Session, &old, &*store).unwrap();
+        drop(open_database(DatabaseKind::Session, &old, &key).unwrap());
+        copy_key_in(DatabaseKind::Session, &old, &new, &*store).unwrap();
+        fs::rename(&old, &new).unwrap();
+        assert_eq!(*key_in(DatabaseKind::Session, &new, &*store).unwrap(), *key);
+        assert!(keyed(DatabaseKind::Session, &new, &key).is_ok());
+        let archive = directory.path().join("accounts/1/archive.db");
+        assert_ne!(
+            *key_in(DatabaseKind::Archive, &archive, &*store).unwrap(),
+            *key,
+            "the copy does not leak into the archive's entry"
+        );
     }
 
     /// Stands in for the Windows store's private error type, whose text for
@@ -463,7 +637,7 @@ mod tests {
             let kept = directory.path().join("archive-unreadable.db");
             let store = keyring_core::mock::Store::new().unwrap();
             let entry = store.build("zapfast-test", "archive", None).unwrap();
-            let original_key = key_from_entry(&path, &entry).unwrap();
+            let original_key = key_from_entry(DatabaseKind::Archive, &path, &entry).unwrap();
             let connection = open(&path, &original_key).unwrap();
             connection
                 .execute_batch("CREATE TABLE example(value TEXT);")
@@ -472,15 +646,18 @@ mod tests {
             let original = fs::read(&path).unwrap();
             entry.set_secret(&invalid).unwrap();
 
-            assert!(key_from_entry(&path, &entry).is_err());
+            assert!(key_from_entry(DatabaseKind::Archive, &path, &entry).is_err());
             assert_eq!(entry.get_secret().unwrap(), invalid);
             assert_eq!(fs::read(&path).unwrap(), original);
 
             // The recovery action keeps the old archive before retrying unlock.
             fs::rename(&path, &kept).unwrap();
-            let key = key_from_entry(&path, &entry).unwrap();
+            let key = key_from_entry(DatabaseKind::Archive, &path, &entry).unwrap();
             assert_eq!(entry.get_secret().unwrap(), key.as_slice());
-            assert_eq!(*key_from_entry(&path, &entry).unwrap(), *key);
+            assert_eq!(
+                *key_from_entry(DatabaseKind::Archive, &path, &entry).unwrap(),
+                *key
+            );
             assert!(!path.exists());
             assert_eq!(fs::read(&kept).unwrap(), original);
             assert!(open(&kept, &original_key).is_ok());
@@ -497,7 +674,7 @@ mod tests {
         entry.set_secret(&[]).unwrap();
         for contents in [b"".as_slice(), HEADER.as_slice()] {
             fs::write(&path, contents).unwrap();
-            assert!(key_from_entry(&path, &entry).is_err());
+            assert!(key_from_entry(DatabaseKind::Archive, &path, &entry).is_err());
             assert!(entry.get_secret().unwrap().is_empty());
             assert_eq!(fs::read(&path).unwrap(), contents);
         }
