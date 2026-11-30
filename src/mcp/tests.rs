@@ -1268,3 +1268,105 @@ async fn a_voice_note_comes_back_as_audio_with_a_transcript_field() {
     assert!(reply.value.get("transcript").is_some());
     assert_eq!(reply.value["attachment"]["duration_seconds"], 1);
 }
+
+/// Hears a fixed sentence, counting how often it was asked.
+struct Stub(Arc<AtomicUsize>);
+
+impl super::transcribe::Engine for Stub {
+    fn run(
+        &self,
+        _: &std::path::Path,
+        samples: &[f32],
+        _: &std::sync::atomic::AtomicBool,
+    ) -> Result<super::transcribe::Heard, String> {
+        assert!(!samples.is_empty());
+        self.0.fetch_add(1, Ordering::SeqCst);
+        Ok(super::transcribe::Heard {
+            text: "see you at five".into(),
+            language: Some("en".into()),
+        })
+    }
+}
+
+fn voice_note_message(fixture: &Fixture, id: &str) {
+    let samples = vec![0.1f32; crate::voice::RATE as usize];
+    let path = fixture._dir.path().join(format!("{id}.ogg"));
+    std::fs::write(&path, crate::voice::encode(&samples).unwrap()).unwrap();
+    file_attachment(
+        fixture,
+        OPEN,
+        id,
+        Content::Audio {
+            media: media("audio/ogg; codecs=opus", 2000, Some(path)),
+            seconds: Some(1),
+            voice_note: true,
+            waveform: Vec::new(),
+        },
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn a_voice_note_is_transcribed_once_and_then_read_from_the_archive() {
+    let mut fixture = fixture();
+    let models = fixture._dir.path().join("whisper");
+    std::fs::create_dir_all(&models).unwrap();
+    std::fs::write(models.join("ggml-small-q5_1.bin"), b"model").unwrap();
+    let runs = Arc::new(AtomicUsize::new(0));
+    fixture
+        .shared
+        .set_transcriber(super::transcribe::Transcriber::new(
+            vec![models],
+            Some(Arc::new(Stub(Arc::clone(&runs)))),
+            Duration::from_secs(30),
+        ));
+    voice_note_message(&fixture, "ptt");
+    let ask = json!({ "chat": h(OPEN), "message_id": "ptt" });
+
+    let first = fetch_attachment(&fixture, ask.clone()).await.unwrap();
+    assert_eq!(first.value["transcript"], "see you at five");
+    assert_eq!(first.value["transcript_language"], "en");
+    assert_eq!(first.value["transcript_model"], "ggml-small-q5_1.bin");
+    assert_eq!(runs.load(Ordering::SeqCst), 1);
+    // The worker keeps it; here the test files it as the worker would.
+    let Ok(Command::AgentTranscript {
+        chat,
+        message,
+        transcript,
+    }) = fixture.commands.try_recv()
+    else {
+        panic!("the transcript was not handed to the worker");
+    };
+    assert_eq!((chat.as_str(), message.as_str()), (OPEN, "ptt"));
+    fixture
+        .archive
+        .put_agent_transcript(&chat, &message, &transcript, 1)
+        .unwrap();
+
+    let again = fetch_attachment(&fixture, ask).await.unwrap();
+    assert_eq!(again.value["transcript"], "see you at five");
+    assert_eq!(runs.load(Ordering::SeqCst), 1, "transcribed twice");
+    assert!(fixture.commands.try_recv().is_err());
+
+    let read = call(&fixture, "read_messages", json!({ "chat": h(OPEN) }))
+        .await
+        .unwrap();
+    let listed = read["messages"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .find(|message| message["id"] == "ptt")
+        .unwrap();
+    assert_eq!(listed["attachments"][0]["transcript"], "see you at five");
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 2)]
+async fn without_a_model_the_transcript_is_null_with_a_note() {
+    let fixture = fixture();
+    voice_note_message(&fixture, "ptt");
+    let reply = fetch_attachment(&fixture, json!({ "chat": h(OPEN), "message_id": "ptt" }))
+        .await
+        .unwrap();
+    assert!(reply.value["transcript"].is_null());
+    let note = reply.value["transcript_note"].as_str().unwrap();
+    assert!(note.starts_with("No speech model found"), "{note}");
+}

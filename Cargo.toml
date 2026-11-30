@@ -193,6 +193,11 @@ hyper-util = { version = "0.1", features = ["tokio"] }
 http-body-util = "0.1"
 bytes = "1"
 tower-service = "0.3"
+# Transcribes voice notes for MCP agents on the owner's machine, with a ggml
+# Whisper model the owner installs. Builds whisper.cpp (MIT) with cmake; on
+# macOS it uses Accelerate. No GPU backend: Metal needs an Apple GPU family
+# this fork's Intel Macs lack.
+whisper-rs = { version = "0.16", optional = true }
 tokio-util = "0.7"
 # Shared foundation of Carmine's egui apps (github.com/crmne/fastframe). Every
 # crate comes from the same revision: fastframe 0.18.0 on egui 0.37, plus a
@@ -374,8 +379,11 @@ name = "macos_menu"
 harness = false
 
 [features]
+default = ["transcription"]
 # Sample data, layout tests, and screenshots. Not used in release builds.
 demo = []
+# Local speech recognition of voice notes for MCP agents.
+transcription = ["dep:whisper-rs"]
 
 [profile.release]
 lto = "thin"

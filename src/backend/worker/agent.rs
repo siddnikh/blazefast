@@ -176,6 +176,35 @@ impl Worker {
         self.download_media_to(chat, message, card, false, true);
     }
 
+    /// Keeps a transcript for a message of a chat agents may still read.
+    pub(super) fn keep_agent_transcript(
+        &mut self,
+        chat: ChatId,
+        message: String,
+        transcript: crate::archive::AgentTranscript,
+    ) {
+        let chat = self.canonical_str(&chat);
+        let readable = self
+            .archive
+            .chat(&chat)
+            .ok()
+            .flatten()
+            .is_some_and(|row| !row.locked)
+            && self
+                .archive
+                .agent_access(&chat)
+                .is_ok_and(|access| access.read);
+        if !readable {
+            return;
+        }
+        if let Err(error) =
+            self.archive
+                .put_agent_transcript(&chat, &message, &transcript, crate::util::now())
+        {
+            log::warn!("could not keep a transcript: {error}");
+        }
+    }
+
     /// Answers the agents waiting for an attachment whose download settled.
     pub(super) fn agent_downloaded(
         &mut self,
@@ -379,5 +408,26 @@ mod tests {
         worker.agent_downloaded(&key.0, &key.1, None, &Ok(PathBuf::from("x")));
         assert_eq!(one.try_recv().unwrap(), Ok(PathBuf::from("x")));
         assert_eq!(two.try_recv().unwrap(), Ok(PathBuf::from("x")));
+    }
+
+    #[test]
+    fn a_transcript_is_kept_only_where_agents_may_read() {
+        let (mut worker, _events, _commands, _runtime) = worker();
+        let chat = "5511@s.whatsapp.net";
+        ready_chat(&mut worker, chat);
+        attachment(&mut worker, chat, "ptt", 4, None);
+        let heard = crate::archive::AgentTranscript {
+            text: "hi".into(),
+            language: Some("en".into()),
+            model: "m".into(),
+        };
+        worker.keep_agent_transcript(chat.into(), "ptt".into(), heard.clone());
+        assert_eq!(worker.archive.agent_transcript(chat, "ptt").unwrap(), None);
+        worker.set_agent_access(chat.to_owned(), READ);
+        worker.keep_agent_transcript(chat.into(), "ptt".into(), heard.clone());
+        assert_eq!(
+            worker.archive.agent_transcript(chat, "ptt").unwrap(),
+            Some(heard)
+        );
     }
 }

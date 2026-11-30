@@ -6,8 +6,9 @@ use super::Command;
 use crate::mcp::{AgentApproval, DownloadResult, SendResult};
 use crate::model::ChatId;
 
-/// Sends a reply in a chat that lets replies go out without asking, or
-/// fetches one attachment in a chat agents may read, and nothing else: the
+/// Sends a reply in a chat that lets replies go out without asking, fetches
+/// one attachment in a chat agents may read, or keeps its transcript, and
+/// nothing else: the
 /// commands it carries stay out of the server's reach. The worker checks the
 /// permissions itself.
 #[derive(Clone)]
@@ -55,5 +56,19 @@ impl AgentSender {
             reply,
         });
         answer
+    }
+
+    /// Keeps a transcript in the archive, beside its message.
+    pub fn keep_transcript(
+        &self,
+        chat: ChatId,
+        message: String,
+        transcript: crate::archive::AgentTranscript,
+    ) {
+        let _ = self.0.send(Command::AgentTranscript {
+            chat,
+            message,
+            transcript,
+        });
     }
 }

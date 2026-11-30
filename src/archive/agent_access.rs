@@ -16,7 +16,28 @@ CREATE TABLE IF NOT EXISTS agent_access (
     auto_send INTEGER NOT NULL DEFAULT 0,
     updated_at INTEGER NOT NULL DEFAULT 0
 );
+CREATE TABLE IF NOT EXISTS agent_transcripts (
+    chat TEXT NOT NULL,
+    id TEXT NOT NULL,
+    model TEXT NOT NULL,
+    language TEXT,
+    text TEXT NOT NULL,
+    made_at INTEGER NOT NULL,
+    PRIMARY KEY (chat, id)
+);
+CREATE TRIGGER IF NOT EXISTS delete_agent_transcripts AFTER DELETE ON messages BEGIN
+    DELETE FROM agent_transcripts WHERE chat = old.chat AND id = old.id;
+END;
 ";
+
+/// A voice note's or audio's words, as a local model heard them.
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AgentTranscript {
+    pub text: String,
+    pub language: Option<String>,
+    /// The model file's name.
+    pub model: String,
+}
 
 /// Chats an agent may read: approved, and not locked on the phone.
 const READABLE: &str = "SELECT a.chat FROM agent_access a JOIN chats c ON c.id = a.chat
@@ -136,7 +157,61 @@ impl Archive {
             params![from, to],
         )?;
         connection.execute("DELETE FROM agent_access WHERE chat = ?1", params![from])?;
+        connection.execute(
+            "UPDATE OR IGNORE agent_transcripts SET chat = ?2 WHERE chat = ?1",
+            params![from, to],
+        )?;
+        connection.execute(
+            "DELETE FROM agent_transcripts WHERE chat = ?1",
+            params![from],
+        )?;
         Ok(())
+    }
+
+    /// The transcript kept for a message that is still in the archive.
+    pub fn agent_transcript(&self, chat: &str, id: &str) -> Result<Option<AgentTranscript>> {
+        self.connection
+            .query_row(
+                "SELECT t.text, t.language, t.model FROM agent_transcripts t
+                 JOIN messages m ON m.chat = t.chat AND m.id = t.id
+                 WHERE t.chat = ?1 AND t.id = ?2",
+                params![chat, id],
+                |row| {
+                    Ok(AgentTranscript {
+                        text: row.get(0)?,
+                        language: row.get(1)?,
+                        model: row.get(2)?,
+                    })
+                },
+            )
+            .optional()
+    }
+
+    /// Keeps a transcript for a message in the archive. Returns whether the
+    /// message was there to keep it for.
+    pub fn put_agent_transcript(
+        &self,
+        chat: &str,
+        id: &str,
+        transcript: &AgentTranscript,
+        at: i64,
+    ) -> Result<bool> {
+        Ok(self.connection.execute(
+            "INSERT INTO agent_transcripts (chat, id, model, language, text, made_at)
+             SELECT ?1, ?2, ?3, ?4, ?5, ?6 WHERE EXISTS
+                (SELECT 1 FROM messages WHERE chat = ?1 AND id = ?2)
+             ON CONFLICT(chat, id) DO UPDATE SET model = excluded.model,
+                language = excluded.language, text = excluded.text,
+                made_at = excluded.made_at",
+            params![
+                chat,
+                id,
+                transcript.model,
+                transcript.language,
+                transcript.text,
+                at
+            ],
+        )? > 0)
     }
 
     /// The newest message row, the start of a cursor that waits for more.
@@ -335,8 +410,26 @@ mod tests {
         archive
             .set_agent_access("1@s.whatsapp.net", READ, 1)
             .unwrap();
+        archive
+            .insert_message(&message("1@s.whatsapp.net", "ptt", 1, ""), None)
+            .unwrap();
+        let heard = AgentTranscript {
+            text: "hello".into(),
+            language: None,
+            model: "m".into(),
+        };
+        archive
+            .put_agent_transcript("1@s.whatsapp.net", "ptt", &heard, 1)
+            .unwrap();
         archive.clear().unwrap();
         assert!(archive.agent_accesses().unwrap().is_empty());
+        let left: i64 = archive
+            .connection
+            .query_row("SELECT COUNT(*) FROM agent_transcripts", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(left, 0);
     }
 
     #[test]
@@ -423,5 +516,41 @@ mod tests {
                 .unwrap()
                 .is_empty()
         );
+    }
+
+    #[test]
+    fn a_transcript_is_kept_once_per_message_and_goes_with_it() {
+        let archive = Archive::in_memory().unwrap();
+        let chat = "1@s.whatsapp.net";
+        archive.ensure_chat(chat, "Ana").unwrap();
+        let heard = AgentTranscript {
+            text: "see you at five".into(),
+            language: Some("en".into()),
+            model: "ggml-small-q5_1.bin".into(),
+        };
+        assert!(
+            !archive
+                .put_agent_transcript(chat, "gone", &heard, 1)
+                .unwrap()
+        );
+        assert_eq!(archive.agent_transcript(chat, "gone").unwrap(), None);
+        archive
+            .insert_message(&message(chat, "ptt", 1, ""), None)
+            .unwrap();
+        assert!(
+            archive
+                .put_agent_transcript(chat, "ptt", &heard, 1)
+                .unwrap()
+        );
+        assert_eq!(archive.agent_transcript(chat, "ptt").unwrap(), Some(heard));
+        archive.delete_message(chat, "ptt").unwrap();
+        assert_eq!(archive.agent_transcript(chat, "ptt").unwrap(), None);
+        let left: i64 = archive
+            .connection
+            .query_row("SELECT COUNT(*) FROM agent_transcripts", [], |row| {
+                row.get(0)
+            })
+            .unwrap();
+        assert_eq!(left, 0);
     }
 }

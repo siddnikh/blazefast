@@ -16,6 +16,7 @@ pub mod server;
 pub mod text;
 pub mod token;
 pub mod tools;
+pub mod transcribe;
 pub mod tray;
 pub mod ui;
 
@@ -206,8 +207,15 @@ struct Early {
 }
 
 impl Hub {
-    pub fn new(wake: impl Fn() + Send + Sync + 'static) -> Self {
-        Self::with_reader(wake, Box::new(crate::archive::Archive::export_reader))
+    /// A server whose transcriber looks for speech models under `state`
+    /// first.
+    pub fn new(wake: impl Fn() + Send + Sync + 'static, state: &std::path::Path) -> Self {
+        let hub = Self::with_reader(wake, Box::new(crate::archive::Archive::export_reader));
+        hub.shared
+            .set_transcriber(transcribe::Transcriber::local(transcribe::model_dirs(
+                state,
+            )));
+        hub
     }
 
     pub fn with_reader(

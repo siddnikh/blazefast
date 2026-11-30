@@ -15,6 +15,7 @@ use tokio::sync::broadcast;
 use super::AgentSender;
 use super::handles::Handles;
 use super::pending::Store;
+use super::transcribe::Transcriber;
 use crate::archive::{AgentAccess, Archive};
 use crate::model::{AccountId, ChatId};
 
@@ -194,6 +195,7 @@ pub struct Shared {
     wake: Box<dyn Fn() + Send + Sync>,
     open_reader: Box<ReaderOpener>,
     handles: Mutex<Option<Arc<Handles>>>,
+    transcriber: Mutex<Arc<Transcriber>>,
 }
 
 impl Shared {
@@ -204,7 +206,16 @@ impl Shared {
             wake: Box::new(wake),
             open_reader,
             handles: Mutex::new(None),
+            transcriber: Mutex::new(Arc::new(Transcriber::local(Vec::new()))),
         }
+    }
+
+    pub fn transcriber(&self) -> Arc<Transcriber> {
+        Arc::clone(&self.transcriber.lock().unwrap_or_else(|p| p.into_inner()))
+    }
+
+    pub fn set_transcriber(&self, transcriber: Transcriber) {
+        *self.transcriber.lock().unwrap_or_else(|p| p.into_inner()) = Arc::new(transcriber);
     }
 
     pub fn set_handles(&self, handles: Handles) {

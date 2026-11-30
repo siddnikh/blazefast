@@ -1645,6 +1645,7 @@ impl App {
         // With a password set, BlazeFast starts locked.
         let app_lock = crate::app_lock::AppLock::new(settings.app_lock_hash.is_some());
         let tray_lockable = settings.app_lock_hash.is_some();
+        let state = dirs.state.clone();
         let mut app = Self {
             dirs,
             settings,
@@ -1863,7 +1864,7 @@ impl App {
             login_item: Default::default(),
             mcp: {
                 let waker = waker.clone();
-                crate::mcp::Hub::new(move || waker.wake())
+                crate::mcp::Hub::new(move || waker.wake(), &state)
             },
             show_agents: false,
             agents_page: Default::default(),

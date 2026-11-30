@@ -7449,6 +7449,14 @@ impl Worker {
                 self.agent_download(chat, message, card, reply);
                 return;
             }
+            Command::AgentTranscript {
+                chat,
+                message,
+                transcript,
+            } => {
+                self.keep_agent_transcript(chat, message, transcript);
+                return;
+            }
             command => command,
         };
         let destination = match &command {
@@ -7501,7 +7509,8 @@ impl Worker {
             // Answered before the gate above.
             Command::AgentSendText { .. }
             | Command::SetAgentAccess { .. }
-            | Command::AgentDownload { .. } => {}
+            | Command::AgentDownload { .. }
+            | Command::AgentTranscript { .. } => {}
             Command::FetchBlocklist => self.fetch_blocklist(),
             Command::SetBlocked { chat, blocked } => self.set_blocked(chat, blocked),
             Command::BlocklistFetched { generation, result } => {

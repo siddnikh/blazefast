@@ -249,6 +249,13 @@ pub enum Command {
         card: Option<usize>,
         reply: crate::mcp::DownloadReply,
     },
+    /// Keeps the transcript a local model made of a voice note or audio an
+    /// agent fetched, so it is transcribed once.
+    AgentTranscript {
+        chat: ChatId,
+        message: String,
+        transcript: crate::archive::AgentTranscript,
+    },
     /// Reads the page behind a link in the composer; answered by
     /// [`Event::LinkPreview`]. A newer request replaces an unfinished one.
     FetchLinkPreview {
