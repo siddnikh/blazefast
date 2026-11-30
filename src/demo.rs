@@ -3339,6 +3339,9 @@ pub fn apply_flags(app: &mut App, page: Option<&str>) {
             "light" => {
                 app.settings.theme = ThemeChoice::Light;
             }
+            "dark" => {
+                app.settings.theme = ThemeChoice::Dark;
+            }
             "messages" => {
                 app.settings.theme = ThemeChoice::Messages;
             }
@@ -9849,6 +9852,7 @@ mod tests {
             "accounts-muted,light",
             "account-menu",
             "light",
+            "dark",
             "archived",
             "agents",
             "agents,light",
