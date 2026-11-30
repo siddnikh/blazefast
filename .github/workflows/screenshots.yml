@@ -1,0 +1,185 @@
+name: Screenshots
+
+# Renders the demo's main screens in light and dark for every change. Pushes
+# to mcp commit them to the screenshots branch, under a folder per commit and
+# latest/; pull requests get them as an artifact and in the job summary.
+on:
+  push:
+    branches: [mcp]
+  pull_request:
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+concurrency:
+  group: screenshots-${{ github.ref }}
+  cancel-in-progress: true
+
+env:
+  CARGO_TERM_COLOR: always
+  CARGO_INCREMENTAL: "0"
+
+jobs:
+  render:
+    name: render demo screens
+    runs-on: macos-latest
+    timeout-minutes: 45
+    steps:
+      - uses: actions/checkout@v4
+      - name: Toolchain
+        run: |
+          channel="$(sed -n 's/^channel = "\(.*\)"/\1/p' rust-toolchain.toml)"
+          rustup toolchain install "$channel" --profile minimal
+          rustc --version
+      - uses: Swatinem/rust-cache@v2
+        with:
+          shared-key: macos-demo
+          cache-on-failure: true
+      - name: Build the demo
+        run: cargo build --locked --features demo
+      # Each shot opens a real window on the runner's display and exits once
+      # the PNG is written.
+      - name: Render
+        run: |
+          mkdir -p shots
+          while read -r name pages; do
+            for theme in dark light; do
+              echo "::group::$name-$theme ($pages,$theme)"
+              target/debug/blazefast --demo-page "$pages,$theme" --demo-size 1280x800 \
+                --demo-shot "shots/$name-$theme.png" --demo-shot-delay 4000
+              test -s "shots/$name-$theme.png"
+              echo "::endgroup::"
+            done
+          done <<'EOF'
+          chat chat
+          agents agents
+          agents-bottom agents,agents-end
+          agents-tailnet agents-tailnet
+          agents-tailnet-bottom agents-tailnet,agents-end
+          settings settings
+          EOF
+          ls -l shots
+      - uses: actions/upload-artifact@v4
+        with:
+          name: screenshots-${{ github.sha }}
+          path: shots/*.png
+      - name: Summary
+        if: github.event_name == 'pull_request'
+        run: |
+          {
+            echo "### Screenshots"
+            echo
+            echo "Download the \`screenshots-$GITHUB_SHA\` artifact of this run to look at them."
+          } >> "$GITHUB_STEP_SUMMARY"
+
+  publish:
+    name: publish to the screenshots branch
+    needs: render
+    if: github.event_name != 'pull_request'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+      statuses: write
+    # Two pushes never write the branch at once, and neither is dropped.
+    concurrency:
+      group: screenshots-branch
+      cancel-in-progress: false
+    env:
+      KEEP: "20"
+    steps:
+      - uses: actions/download-artifact@v4
+        with:
+          name: screenshots-${{ github.sha }}
+          path: ${{ runner.temp }}/shots
+      - name: Commit
+        env:
+          GH_TOKEN: ${{ github.token }}
+          SUBJECT: ${{ github.event.head_commit.message }}
+        run: |
+          git init -q branch
+          cd branch
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git remote add origin "https://x-access-token:$GH_TOKEN@github.com/$GITHUB_REPOSITORY.git"
+          if git fetch -q --depth 1 origin screenshots; then
+            git checkout -q -b screenshots FETCH_HEAD
+          else
+            git checkout -q --orphan screenshots
+          fi
+          short="${GITHUB_SHA:0:7}"
+          subject="$(printf '%s' "$SUBJECT" | head -1)"
+          rm -rf "$GITHUB_SHA" latest
+          mkdir -p "$GITHUB_SHA" latest
+          cp "$RUNNER_TEMP"/shots/*.png "$GITHUB_SHA/"
+          cp "$RUNNER_TEMP"/shots/*.png latest/
+          touch commits.txt
+          { printf '%s\t%s\t%s\t%s\n' "$GITHUB_SHA" "$(date -u +%Y-%m-%dT%H:%MZ)" "$GITHUB_REF_NAME" "$subject"
+            grep -v "^$GITHUB_SHA"$'\t' commits.txt || true; } > commits.new
+          head -n "$KEEP" commits.new > commits.txt
+          rm commits.new
+          for folder in */; do
+            folder="${folder%/}"
+            if [ "$folder" != latest ] && ! cut -f1 commits.txt | grep -qx "$folder"; then
+              rm -rf "$folder"
+            fi
+          done
+          base="https://github.com/$GITHUB_REPOSITORY"
+          table() {
+            echo "| Screen | Dark | Light |"
+            echo "| --- | --- | --- |"
+            for name in chat agents agents-bottom agents-tailnet agents-tailnet-bottom settings; do
+              echo "| $name | <img src=\"$1/$name-dark.png\" width=\"420\"> | <img src=\"$1/$name-light.png\" width=\"420\"> |"
+            done
+          }
+          {
+            echo "# BlazeFast screenshots"
+            echo
+            echo "Demo screens rendered by the Screenshots workflow for each push to \`mcp\`."
+            echo "The newest is [$short]($base/commit/$GITHUB_SHA) ($subject), also in [latest/](latest)."
+            echo
+            table latest
+            echo
+            echo "## Recent commits"
+            echo
+            while IFS=$'\t' read -r sha date ref title; do
+              echo "- [${sha:0:7}]($sha) $date, $ref: $title"
+            done < commits.txt
+          } > README.md
+          for folder in $(cut -f1 commits.txt); do
+            [ -d "$folder" ] || continue
+            { echo "# Screenshots of ${folder:0:7}"
+              echo
+              echo "[Commit]($base/commit/$folder), [all screenshots](..)."
+              echo
+              table . ; } > "$folder/README.md"
+          done
+          cp "$GITHUB_SHA/README.md" latest/README.md
+          git add -A
+          git commit -q -m "Screenshots of $short"
+          pushed=no
+          for attempt in 1 2 3; do
+            if git push -q origin screenshots; then
+              pushed=yes
+              break
+            fi
+            git fetch -q --depth 1 origin screenshots
+            git rebase -q FETCH_HEAD || { git rebase --abort; exit 1; }
+          done
+          test "$pushed" = yes
+      - name: Link
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          url="https://github.com/$GITHUB_REPOSITORY/tree/screenshots/$GITHUB_SHA"
+          gh api "repos/$GITHUB_REPOSITORY/statuses/$GITHUB_SHA" \
+            -f state=success -f context=screenshots \
+            -f description="Demo screens in light and dark" -f target_url="$url" >/dev/null
+          raw="https://raw.githubusercontent.com/$GITHUB_REPOSITORY/screenshots/$GITHUB_SHA"
+          {
+            echo "### Screenshots"
+            echo
+            echo "[All screens of this commit]($url), [newest](https://github.com/$GITHUB_REPOSITORY/tree/screenshots)."
+            echo
+            echo "<img src=\"$raw/chat-dark.png\" width=\"420\"> <img src=\"$raw/agents-dark.png\" width=\"420\">"
+          } >> "$GITHUB_STEP_SUMMARY"
