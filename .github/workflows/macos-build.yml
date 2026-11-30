@@ -164,8 +164,14 @@ jobs:
           echo "$details" | grep -qx 'Authority=BlazeFast Development'
           echo "$details" | grep -qx 'TeamIdentifier=not set'
           codesign -d --entitlements - --xml "$app" > "$RUNNER_TEMP/entitlements.plist"
-          plutil -extract com.apple.security.device.audio-input raw "$RUNNER_TEMP/entitlements.plist" | grep -qx true
-          plutil -extract com.apple.security.device.camera raw "$RUNNER_TEMP/entitlements.plist" | grep -qx true
+          python3 - "$RUNNER_TEMP/entitlements.plist" <<'PY'
+          import plistlib, sys
+          with open(sys.argv[1], "rb") as source:
+              entitlements = plistlib.load(source)
+          for key in ("com.apple.security.device.audio-input", "com.apple.security.device.camera"):
+              if entitlements.get(key) is not True:
+                  sys.exit(f"The signed app is missing {key}")
+          PY
           {
             echo "### Code signature"
             echo
