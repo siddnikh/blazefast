@@ -991,6 +991,11 @@ pub struct App {
     pub hide_intent: bool,
     /// Whether a headless app should create a window.
     pub wants_show: bool,
+    /// The menu-bar panel a left click on the macOS status item opens.
+    pub tray_panel: crate::ui::tray_panel::Panel,
+    /// The window on screen is the menu-bar panel's own, made while
+    /// BlazeFast had no window: closing it goes back to the background.
+    pub panel_window: bool,
     /// A hidden start whose tray item no panel shows yet waits until then
     /// for one to appear, and shows the window if none has (#429).
     tray_wait: Option<Instant>,
@@ -1261,6 +1266,9 @@ fn wayland_session() -> bool {
 /// BlazeFast, and the tray, a notification or another launch brings it back.
 impl fastframe_shell::Resident for App {
     fn closed(&self) -> fastframe_shell::Closed {
+        if self.panel_window {
+            return panel_closed(self.quit_requested, self.wants_show);
+        }
         if self.quit_requested {
             fastframe_shell::Closed::Quit
         } else if self.reopen {
@@ -1283,7 +1291,7 @@ impl fastframe_shell::Resident for App {
         self.check_tray_wait(Instant::now());
         if self.quit_requested {
             fastframe_shell::Headless::Quit
-        } else if self.wants_show {
+        } else if self.wants_show || self.tray_panel.wants_window() {
             fastframe_shell::Headless::Show
         } else {
             self.headless_wait(Instant::now())
@@ -1308,6 +1316,19 @@ impl fastframe_shell::Resident for App {
 
     fn shutdown(&mut self) {
         App::shutdown(self);
+    }
+}
+
+/// What follows the menu-bar panel's own window: quitting, the main window
+/// (Open BlazeFast, a notification, the Dock), or the background it was
+/// opened from. Never `Quit` merely because the panel was dismissed.
+fn panel_closed(quit: bool, wants_window: bool) -> fastframe_shell::Closed {
+    if quit {
+        fastframe_shell::Closed::Quit
+    } else if wants_window {
+        fastframe_shell::Closed::Reopen
+    } else {
+        fastframe_shell::Closed::Hide
     }
 }
 
@@ -1867,6 +1888,8 @@ impl App {
             window_hidden: false,
             hide_intent: false,
             wants_show: false,
+            tray_panel: Default::default(),
+            panel_window: false,
             tray_wait: None,
             tray_clicked: None,
             has_focus: false,
@@ -2266,6 +2289,10 @@ impl App {
         self.window_focused = false;
         self.hide_intent = false;
         self.wants_show = false;
+        self.panel_window = false;
+        if self.tray_panel.host() == Some(crate::ui::tray_panel::Host::Child) {
+            self.tray_panel.close(Instant::now());
+        }
         if self.hidden_activity.is_none() {
             self.hidden_activity = Some(fastframe_power::Activity::begin(
                 "Staying connected with the window closed",
@@ -2526,6 +2553,10 @@ impl App {
             {
                 continue;
             }
+            if let fastframe_tray::Event::Panel(anchor) = event {
+                self.toggle_tray_panel(anchor);
+                continue;
+            }
             let action = if TRAY_CLICK_TOGGLES && event == fastframe_tray::Event::Show {
                 self.tray_click(Instant::now())
             } else {
@@ -2533,6 +2564,20 @@ impl App {
             };
             self.actions.extend(action);
         }
+    }
+
+    /// A left click on the macOS status item opens the panel under it, in
+    /// the window while there is one, in a window of its own otherwise; a
+    /// second click closes it.
+    fn toggle_tray_panel(&mut self, anchor: fastframe_tray::Anchor) {
+        use crate::ui::tray_panel::Host;
+        let host = if self.window_hidden || self.panel_window {
+            Host::Window
+        } else {
+            Host::Child
+        };
+        self.tray_panel.toggle(Some(anchor), host, Instant::now());
+        self.waker.wake();
     }
 
     /// What a click on the Windows tray icon asks for: hide the window when
@@ -2588,6 +2633,10 @@ impl App {
         let waker = self.waker.clone();
         self.tray =
             fastframe_tray::Tray::spawn(tray_config(self.tray_lockable), move || waker.wake());
+        // macOS: a left click opens the panel, a right click the menu.
+        if let Some(tray) = &mut self.tray {
+            tray.open_panel_on_click(cfg!(target_os = "macos"));
+        }
         // No session bus, say: asked again only if the setting is turned
         // back on, not on every frame.
         self.tray_failed = self.tray.is_none();
@@ -2981,6 +3030,7 @@ impl App {
         self.theme_transition = fastframe_theme::Transition::default();
         self.zoom_applied = false;
         self.window_hidden = false;
+        self.panel_window = false;
         self.hidden_activity = None;
         self.paste_keys = PasteKeys::default();
         self.hide_intent = false;
@@ -3007,6 +3057,46 @@ impl App {
 
     pub fn is_connected(&self) -> bool {
         self.link.is_connected()
+    }
+
+    /// Prepares the menu-bar panel's own window, made while BlazeFast has no
+    /// other. Unlike [`attach`](Self::attach) it leaves the app hidden: no
+    /// chat is being read, so nothing is marked read and no presence is sent.
+    pub fn attach_panel(&mut self, ctx: &egui::Context) {
+        self.panel_window = true;
+        #[cfg(any(test, feature = "demo"))]
+        for account in &self.accounts {
+            account.backend.attach_demo_window(ctx);
+        }
+        ctx.add_plugin(crate::emoji::plugin());
+        crate::theme::set_font(ctx, self.settings.font);
+        crate::theme::install(ctx);
+        ctx.options_mut(|options| options.zoom_with_keyboard = false);
+        self.applied_dark = None;
+        self.zoom_applied = false;
+        // Brings BlazeFast forward, so the panel has the focus and Escape
+        // or a click elsewhere closes it.
+        if let Some(tray) = &mut self.tray {
+            tray.attach();
+        }
+    }
+
+    /// The panel's own window closes once the panel does, or for the main
+    /// window, or to quit.
+    pub fn panel_window_logic(&mut self, ctx: &egui::Context) {
+        if self.quit_requested || self.wants_show || !self.tray_panel.is_open() {
+            self.tray_panel.close(Instant::now());
+            ctx.send_viewport_cmd(egui::ViewportCommand::Close);
+        }
+    }
+
+    pub fn panel_window_ui(&mut self, ui: &mut egui::Ui) {
+        self.apply_theme(ui.ctx());
+        crate::ui::tray_panel::frame(self, ui, true);
+        // The answers apply in the next frame's logic.
+        if !self.actions.is_empty() || !self.tray_panel.is_open() {
+            ui.ctx().request_repaint();
+        }
     }
 
     /// How the chat list is drawn right now. Hiding it leaves a column of
@@ -7399,6 +7489,15 @@ impl App {
     /// from `eframe::App::logic`, after [`Self::background_frame`].
     pub fn window_logic(&mut self, ctx: &egui::Context) {
         self.sync_window_state(ctx);
+        // eframe runs only this for a covered or minimized window, so the
+        // panel, drawn in the window's frame, would never appear. Asking for
+        // the window's pixels is the one request that runs a full frame
+        // anyway; once the panel shows, its own visibility keeps them coming.
+        if self.tray_panel.needs_first_frame()
+            && ctx.input(|input| input.viewport().visible()) == Some(false)
+        {
+            ctx.request_screenshot(|_| {});
+        }
         // Close the window and continue headless when background mode is
         // enabled. Decided here rather than in `frame_ui`, which eframe skips
         // for a minimized window: closing one from the taskbar quit instead.
@@ -11772,6 +11871,7 @@ impl App {
             self.take_drops_and_pastes(ctx);
         }
         crate::ui::show(self, ui);
+        crate::ui::tray_panel::host_child(self, ctx);
         self.apply_actions(ctx);
         // After the view and its actions, so a change this frame starts the
         // pause from now. Nobody types behind the lock screen.
@@ -21268,6 +21368,71 @@ mod tests {
             headless,
             fastframe_shell::Headless::WaitFor(HEADLESS_LONGEST_WAIT)
         );
+    }
+
+    /// A click on the status item while BlazeFast has no window opens the
+    /// panel's own window; dismissing it goes back to the background, and
+    /// only Open BlazeFast or Quit lead anywhere else.
+    #[test]
+    fn the_panel_window_returns_to_the_background_when_dismissed() {
+        use fastframe_shell::{Closed, Headless, Resident};
+        let (mut app, _) = idle_app();
+        let ctx = egui::Context::default();
+        app.toggle_tray_panel(fastframe_tray::Anchor::default());
+        assert!(app.tray_panel.wants_window());
+        assert_eq!(app.headless_frame(&ctx), Headless::Show);
+
+        app.attach_panel(&ctx);
+        let focused = egui::RawInput {
+            screen_rect: Some(egui::Rect::from_min_size(
+                egui::Pos2::ZERO,
+                egui::vec2(crate::ui::tray_panel::WIDTH, 500.0),
+            )),
+            viewports: std::iter::once((
+                egui::ViewportId::ROOT,
+                egui::ViewportInfo {
+                    focused: Some(true),
+                    ..Default::default()
+                },
+            ))
+            .collect(),
+            ..Default::default()
+        };
+        let mut output = ctx.run_ui(focused, |ui| {
+            app.background_frame(ui.ctx());
+            app.panel_window_ui(ui);
+        });
+        output.textures_delta.clear();
+        // The panel has the focus, not a chat: nothing is being read.
+        assert!(app.window_hidden && !app.window_focused);
+        assert!(app.tray_panel.is_open());
+
+        app.tray_panel.close(Instant::now());
+        assert_eq!(app.closed(), Closed::Hide);
+        Resident::window_gone(&mut app);
+        assert!(!app.panel_window && !app.tray_panel.wants_window());
+
+        app.attach_panel(&ctx);
+        app.wants_show = true;
+        assert_eq!(app.closed(), Closed::Reopen);
+        app.quit_requested = true;
+        assert_eq!(app.closed(), Closed::Quit);
+    }
+
+    /// With the window up the panel opens inside it, and goes with it.
+    #[test]
+    fn the_panel_opens_in_the_window_while_there_is_one() {
+        let mut app = app();
+        app.window_hidden = false;
+        app.toggle_tray_panel(fastframe_tray::Anchor::default());
+        assert_eq!(
+            app.tray_panel.host(),
+            Some(crate::ui::tray_panel::Host::Child)
+        );
+        assert!(app.tray_panel.needs_first_frame());
+        assert!(!app.tray_panel.wants_window());
+        app.window_gone();
+        assert!(!app.tray_panel.is_open());
     }
 
     #[test]

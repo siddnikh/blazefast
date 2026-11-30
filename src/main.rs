@@ -432,6 +432,20 @@ fn run() -> eframe::Result<()> {
         .start_hidden(start_hidden)
         .interruptible_idle(fastframe_tray::idle, fastframe_tray::interrupt_idle)
         .run(|lease| {
+            // A left click on the status item while no window exists opens
+            // the panel as a window of its own; the main window waits.
+            let panel = lease.peek(|app: &app::App| {
+                app.tray_panel
+                    .wants_window()
+                    .then(|| app.tray_panel.placement(app.settings.zoom))
+            });
+            if let Some((position, size)) = panel {
+                #[cfg(feature = "demo")]
+                let panel_shot = shot.clone();
+                #[cfg(not(feature = "demo"))]
+                let panel_shot = ();
+                return open_panel_window(lease.clone(), position, size, panel_shot);
+            }
             let receipt = update_receipt.take();
             // The latest geometry lives in the app waiting in the shell, so
             // a reopened window (tray, notification, Wayland reopen) uses
@@ -490,6 +504,7 @@ fn run() -> eframe::Result<()> {
                     }
                     Ok(Box::new(Shell {
                         app,
+                        panel: false,
                         window_recovery_checked: false,
                         stalls: Default::default(),
                         transparent,
@@ -510,6 +525,49 @@ fn run() -> eframe::Result<()> {
         })?;
     drop(instance);
     Ok(())
+}
+
+/// The menu-bar panel as a window of its own, for a BlazeFast running without
+/// one. It returns to the background when the panel closes.
+fn open_panel_window(
+    lease: fastframe_shell::Lease<app::App>,
+    position: Option<egui::Pos2>,
+    size: egui::Vec2,
+    shot: PanelShot,
+) -> eframe::Result<()> {
+    blazefast::backdrop::set_window_transparent(true);
+    #[cfg(not(feature = "demo"))]
+    let () = shot;
+    eframe::run_native(
+        "BlazeFast",
+        eframe::NativeOptions {
+            viewport: blazefast::ui::tray_panel::builder(position, size, true),
+            persist_window: false,
+            ..Default::default()
+        },
+        Box::new(move |cc| {
+            let mut app = lease.take(&cc.egui_ctx);
+            app.attach_panel(&cc.egui_ctx);
+            Ok(Box::new(Shell {
+                app,
+                panel: true,
+                window_recovery_checked: true,
+                stalls: Default::default(),
+                transparent: true,
+                update_receipt: None,
+                #[cfg(target_os = "windows")]
+                taskbar: Default::default(),
+                #[cfg(feature = "demo")]
+                shot,
+                #[cfg(feature = "demo")]
+                hover: None,
+                #[cfg(feature = "demo")]
+                open_phone_menu: false,
+                #[cfg(feature = "demo")]
+                tour: None,
+            }))
+        }),
+    )
 }
 
 /// Whether eframe stopped because the graphics driver gave it no usable
@@ -659,6 +717,8 @@ fn native_options(
 /// eframe adapter holding the long-lived [`app::App`] for one window; it goes
 /// back to the shell when the window closes.
 struct Shell {
+    /// This window is the menu-bar panel's own, not the main window.
+    panel: bool,
     /// Whether this window's first frame checked that a monitor shows it.
     window_recovery_checked: bool,
     /// Logs an update that froze the window for a moment.
@@ -679,6 +739,12 @@ struct Shell {
     #[cfg(feature = "demo")]
     open_phone_menu: bool,
 }
+
+/// The screenshot a demo takes of the panel's own window.
+#[cfg(feature = "demo")]
+type PanelShot = Option<Shot>;
+#[cfg(not(feature = "demo"))]
+type PanelShot = ();
 
 /// Pending screenshot request.
 #[cfg(feature = "demo")]
@@ -723,6 +789,10 @@ impl Shell {
             None => log::error!("the frame buffer did not match {width}x{height}"),
         }
         self.shot = None;
+        // The panel's window would otherwise leave the demo running hidden.
+        if self.panel {
+            self.app.quit_requested = true;
+        }
         ctx.send_viewport_cmd(egui::ViewportCommand::Close);
     }
 }
@@ -731,7 +801,7 @@ impl eframe::App for Shell {
     /// What shows where the interface paints nothing: the window colour, or
     /// nothing while the window has a material, so it shows.
     fn clear_color(&self, _visuals: &egui::Visuals) -> [f32; 4] {
-        if blazefast::backdrop::active() {
+        if self.panel || blazefast::backdrop::active() {
             [0.0; 4]
         } else {
             blazefast::backdrop::clear_color(self.app.palette.window).to_normalized_gamma_f32()
@@ -780,6 +850,14 @@ impl eframe::App for Shell {
 
 impl Shell {
     fn window_logic(&mut self, ctx: &egui::Context, frame: &mut eframe::Frame) {
+        if self.panel {
+            let app = &mut *self.app;
+            app.background_frame(ctx);
+            app.panel_window_logic(ctx);
+            #[cfg(feature = "demo")]
+            self.drive_shot(ctx);
+            return;
+        }
         if !std::mem::replace(&mut self.window_recovery_checked, true) {
             fastframe_shell::window::recover_offscreen(ctx, frame);
         }
@@ -828,6 +906,10 @@ impl Shell {
     }
 
     fn window_ui(&mut self, ui: &mut egui::Ui) {
+        if self.panel {
+            self.app.panel_window_ui(ui);
+            return;
+        }
         let app = &mut *self.app;
         #[cfg(feature = "demo")]
         if std::mem::take(&mut self.open_phone_menu) {

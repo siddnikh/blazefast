@@ -40,6 +40,11 @@ pub fn set_window_transparent(transparent: bool) {
     WINDOW_TRANSPARENT.store(transparent, Ordering::Relaxed);
 }
 
+/// Whether the window on screen was made transparent.
+pub fn window_transparent() -> bool {
+    WINDOW_TRANSPARENT.load(Ordering::Relaxed)
+}
+
 /// The colour a frame clears to: `window`, made opaque on an opaque window,
 /// where alpha would leave the last frame's pixels behind (a theme with
 /// alpha chosen while the window is open, until the next one is made).
