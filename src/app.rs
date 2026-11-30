@@ -35,6 +35,11 @@ fn download_notice(error: String) -> String {
 
 /// Initial and incremental message-page size.
 pub const PAGE: usize = 60;
+
+/// The rows a conversation keeps in memory while nobody can see it, so a
+/// process that runs for months does not hold every message it received.
+/// The archive keeps the rest.
+const RESIDENT_ROWS: usize = PAGE;
 /// Minimum delay between phone history requests.
 const PHONE_COOLDOWN: Duration = Duration::from_secs(6);
 /// WhatsApp message-edit window.
@@ -315,6 +320,22 @@ impl Conversation {
     fn sort(&mut self) {
         self.messages
             .sort_by_key(|message| (message.timestamp, message.history_order.unwrap_or(i64::MAX)));
+    }
+
+    /// Keeps only the newest `keep` rows and marks the rest as still in the
+    /// archive, so scrolling up pages them back in. Never while an older page
+    /// is on its way: it would land above a gap.
+    fn trim(&mut self, keep: usize) -> bool {
+        if self.messages.len() <= keep || self.loading_older || self.fetching_phone {
+            return false;
+        }
+        let dropped = self.messages.len() - keep;
+        for message in self.messages.drain(..dropped) {
+            self.rows.remove(&message.id);
+        }
+        self.complete = false;
+        self.keep_place = None;
+        true
     }
 
     pub fn message_mut(&mut self, id: &str) -> Option<&mut Message> {
@@ -2206,6 +2227,21 @@ impl App {
         self.window_focused = false;
         self.hide_intent = false;
         self.wants_show = false;
+        for index in 0..self.accounts.len() {
+            let composing = index == self.active;
+            let unquoted: Vec<ChatId> = self.accounts[index]
+                .conversations
+                .keys()
+                .filter(|chat| !self.holds_quote(index, composing, chat))
+                .cloned()
+                .collect();
+            let conversations = &mut self.accounts[index].conversations;
+            for chat in unquoted {
+                if let Some(conversation) = conversations.get_mut(&chat) {
+                    conversation.trim(RESIDENT_ROWS);
+                }
+            }
+        }
         // The window is gone with the full screen it was in; a new one starts
         // at its normal size.
         self.call_fullscreen = false;
@@ -2218,6 +2254,28 @@ impl App {
         if let Some(clipboard) = self.clipboard_reader.wayland.take() {
             crate::clipboard::keep_after_window(clipboard);
         }
+    }
+
+    /// Whether a reply or an edit in the composer (`composing`, for the
+    /// account on screen) or a saved draft's quote names a row of `chat`.
+    /// The composer drops a quote whose row is not in memory, so such a
+    /// conversation keeps all its rows.
+    fn holds_quote(&self, account: usize, composing: bool, chat: &str) -> bool {
+        let account = &self.accounts[account];
+        let drafted = account.attachment_drafts.iter().any(|(draft_chat, draft)| {
+            draft
+                .quoting
+                .as_ref()
+                .is_some_and(|quote| quote.source_chat(draft_chat) == chat)
+        });
+        drafted
+            || composing
+                && account.open_chat.as_deref().is_some_and(|open| {
+                    self.reply_to
+                        .as_ref()
+                        .is_some_and(|reply| reply.source_chat(open) == chat)
+                        || (self.editing.is_some() && open == chat)
+                })
     }
 
     /// What the conversation shows behind its bubbles, for the chat and the
@@ -3979,6 +4037,10 @@ impl App {
                 {
                     self.backend.send(Command::LoadCallLog);
                 }
+                // A chat the window shows, or shows again when its account
+                // is back on screen, keeps what the reader scrolled through.
+                let shown = !self.window_hidden && self.open_chat.as_deref() == Some(chat.as_str());
+                let quoted = self.holds_quote(self.active, !self.events_hidden, &chat);
                 let conversation = self.conversations.entry(chat.clone()).or_default();
                 let was_empty = conversation.messages.is_empty();
                 let messages_empty = messages.is_empty();
@@ -3991,6 +4053,9 @@ impl App {
                     conversation.complete = complete;
                 } else if was_empty {
                     conversation.complete = complete;
+                }
+                if !older && !shown && !quoted {
+                    conversation.trim(RESIDENT_ROWS);
                 }
                 // Request phone history when sync created a chat without messages.
                 let bare = !older && complete && conversation.messages.is_empty();
@@ -20897,6 +20962,152 @@ mod tests {
             forwarded: false,
             thumbnail: None,
         }
+    }
+
+    fn page_of(chat: &str, from: i64, to: i64) -> Event {
+        Event::Messages {
+            chat: chat.into(),
+            messages: (from..to)
+                .map(|at| message(chat, &format!("m{at}"), at))
+                .collect(),
+            older: false,
+            complete: false,
+        }
+    }
+
+    #[test]
+    fn trimming_keeps_the_newest_rows_and_forgets_the_rest() {
+        let chat = "1@s.whatsapp.net";
+        let mut conversation = Conversation::default();
+        conversation.merge(
+            (0..100)
+                .map(|at| message(chat, &format!("m{at}"), at))
+                .collect(),
+            false,
+        );
+        conversation.complete = true;
+        for id in ["m0", "m99"] {
+            conversation.rows.insert(
+                id.into(),
+                RowHeight {
+                    height: 10.0,
+                    pass: None,
+                },
+            );
+        }
+        assert!(conversation.trim(60));
+        assert_eq!(conversation.messages.len(), 60);
+        assert_eq!(conversation.messages[0].id, "m40");
+        assert_eq!(conversation.messages[59].id, "m99");
+        assert!(!conversation.complete, "the rest is still in the archive");
+        assert!(!conversation.rows.contains_key("m0"));
+        assert!(conversation.rows.contains_key("m99"));
+        assert!(!conversation.trim(60));
+
+        conversation.merge(vec![message(chat, "late", 200)], false);
+        conversation.loading_older = true;
+        assert!(
+            !conversation.trim(60),
+            "an older page on its way would land above a gap"
+        );
+        conversation.loading_older = false;
+        conversation.fetching_phone = true;
+        assert!(!conversation.trim(60));
+    }
+
+    #[test]
+    fn a_closed_window_keeps_a_page_per_chat_and_the_open_chat_keeps_its_rows() {
+        let mut app = app();
+        let open = "1@s.whatsapp.net";
+        let other = "2@s.whatsapp.net";
+        app.open_chat = Some(open.into());
+        app.apply_backend_event(page_of(open, 0, 150), true);
+        app.apply_backend_event(page_of(other, 0, 150), true);
+        assert_eq!(app.conversations[open].messages.len(), 150);
+        assert_eq!(
+            app.conversations[other].messages.len(),
+            RESIDENT_ROWS,
+            "a chat not on screen keeps its newest page"
+        );
+        assert_eq!(app.conversations[other].messages.last().unwrap().id, "m149");
+
+        app.window_gone();
+        assert_eq!(app.conversations[open].messages.len(), RESIDENT_ROWS);
+        app.apply_backend_event(page_of(open, 150, 400), true);
+        let kept = &app.conversations[open].messages;
+        assert_eq!(kept.len(), RESIDENT_ROWS);
+        assert_eq!(kept.last().unwrap().id, "m399");
+    }
+
+    #[test]
+    fn a_chat_a_quote_names_keeps_its_rows() {
+        let mut app = app();
+        let drafted = "1@s.whatsapp.net";
+        let replying = "2@s.whatsapp.net";
+        app.attachment_drafts.insert(
+            drafted.into(),
+            AttachmentDraft {
+                quoting: Some("m3".to_owned().into()),
+                ..AttachmentDraft::default()
+            },
+        );
+        app.open_chat = Some(replying.into());
+        app.reply_to = Some("m5".to_owned().into());
+        app.window_gone();
+        for chat in [drafted, replying] {
+            app.apply_backend_event(page_of(chat, 0, 150), true);
+            assert_eq!(app.conversations[chat].messages.len(), 150, "{chat}");
+        }
+        app.reply_to = None;
+        app.window_gone();
+        assert_eq!(app.conversations[replying].messages.len(), RESIDENT_ROWS);
+        assert_eq!(app.conversations[drafted].messages.len(), 150);
+    }
+
+    #[test]
+    fn a_trimmed_chat_pages_its_older_rows_back_from_the_archive() {
+        let mut app = app();
+        let (backend, mut commands) = Backend::recording();
+        app.backend = backend;
+        let chat = "1@s.whatsapp.net";
+        app.apply_backend_event(page_of(chat, 0, 100), true);
+        app.conversations.get_mut(chat).unwrap().requested = true;
+        assert_eq!(app.conversations[chat].messages[0].id, "m40");
+
+        app.open_chat = Some(chat.into());
+        app.load_older(chat, true);
+        let mut asked = None;
+        while let Ok(command) = commands.try_recv() {
+            if let Command::LoadChat { before, .. } = command {
+                asked = before;
+            }
+        }
+        assert_eq!(
+            asked,
+            Some((40, "m40".to_owned())),
+            "the archive is asked first, from the oldest row kept"
+        );
+        app.apply_backend_event(
+            Event::Messages {
+                chat: chat.into(),
+                messages: (0..40)
+                    .map(|at| message(chat, &format!("m{at}"), at))
+                    .collect(),
+                older: true,
+                complete: true,
+            },
+            true,
+        );
+        let conversation = &app.conversations[chat];
+        let ids: Vec<String> = conversation
+            .messages
+            .iter()
+            .map(|message| message.id.clone())
+            .collect();
+        let expected: Vec<String> = (0..100).map(|at| format!("m{at}")).collect();
+        assert_eq!(ids, expected);
+        assert!(conversation.complete);
+        assert!(!conversation.loading_older);
     }
 
     /// Settings measures the account's media cache as it opens; Clear empties
