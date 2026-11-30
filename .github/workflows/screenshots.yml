@@ -5,7 +5,7 @@ name: Screenshots
 # latest/; pull requests get them as an artifact and in the job summary.
 on:
   push:
-    branches: [mcp]
+    branches: [mcp, devloop]
   pull_request:
   workflow_dispatch:
 

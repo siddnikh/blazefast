@@ -10,7 +10,7 @@ name: macOS build
 # version under the tag, for a manual download.
 on:
   push:
-    branches: [mcp]
+    branches: [mcp, devloop]
     tags: ["blazefast-*"]
   workflow_dispatch:
 
