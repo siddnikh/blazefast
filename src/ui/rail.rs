@@ -503,6 +503,17 @@ mod tests {
         ));
     }
 
+    /// Settings' Open leads to the page beside the chats.
+    #[test]
+    fn settings_open_the_agents_page_beside_the_chats() {
+        let (_root, mut app) = app();
+        app.page = Page::Settings;
+        assert!(matches!(
+            Destination::Agents.actions(&app).as_slice(),
+            [Action::Open(Page::Chats), Action::ShowAgents(true)]
+        ));
+    }
+
     /// The dot stays until the page has been opened once, and comes back
     /// while something waits for the owner.
     #[test]
