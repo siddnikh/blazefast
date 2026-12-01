@@ -1,7 +1,7 @@
 # BlazeFast screenshots
 
 Demo screens rendered by the Screenshots workflow for each push to `mcp`.
-The newest is [a00a685](https://github.com/siddnikh/blazefast/commit/a00a685da5efa734b9413b77c910741d5847c7d8) (Link screenshots only from development builds' notes, and correct FORK.md's keychain service), also in [latest/](latest).
+The newest is [7a3014d](https://github.com/siddnikh/blazefast/commit/7a3014d4cd0d17b5da1e7f2331f86ee1d70cfbba) (Build whisper.cpp for a baseline CPU instead of the build machine's), also in [latest/](latest).
 
 | Screen | Dark | Light |
 | --- | --- | --- |
@@ -14,6 +14,7 @@ The newest is [a00a685](https://github.com/siddnikh/blazefast/commit/a00a685da5e
 
 ## Recent commits
 
+- [7a3014d](7a3014d4cd0d17b5da1e7f2331f86ee1d70cfbba) 2026-12-01T00:40Z, mcp: Build whisper.cpp for a baseline CPU instead of the build machine's
 - [a00a685](a00a685da5efa734b9413b77c910741d5847c7d8) 2026-12-01T00:19Z, mcp: Link screenshots only from development builds' notes, and correct FORK.md's keychain service
 - [9f3206c](9f3206c9f684b8daaf390e34009cdee4b46d9d28) 2026-11-30T23:05Z, devloop: Read the signed app's entitlements with plistlib
 - [25a52da](25a52da48d493ad17a3e0cbc947f1b8a5ac6f33f) 2026-11-30T22:45Z, devloop: Build the devloop branch while testing the workflows
