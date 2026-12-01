@@ -1,7 +1,7 @@
 # BlazeFast screenshots
 
 Demo screens rendered by the Screenshots workflow for each push to `mcp`.
-The newest is [9f3206c](https://github.com/siddnikh/blazefast/commit/9f3206c9f684b8daaf390e34009cdee4b46d9d28) (Read the signed app's entitlements with plistlib), also in [latest/](latest).
+The newest is [a00a685](https://github.com/siddnikh/blazefast/commit/a00a685da5efa734b9413b77c910741d5847c7d8) (Link screenshots only from development builds' notes, and correct FORK.md's keychain service), also in [latest/](latest).
 
 | Screen | Dark | Light |
 | --- | --- | --- |
@@ -14,5 +14,6 @@ The newest is [9f3206c](https://github.com/siddnikh/blazefast/commit/9f3206c9f68
 
 ## Recent commits
 
+- [a00a685](a00a685da5efa734b9413b77c910741d5847c7d8) 2026-12-01T00:19Z, mcp: Link screenshots only from development builds' notes, and correct FORK.md's keychain service
 - [9f3206c](9f3206c9f684b8daaf390e34009cdee4b46d9d28) 2026-11-30T23:05Z, devloop: Read the signed app's entitlements with plistlib
 - [25a52da](25a52da48d493ad17a3e0cbc947f1b8a5ac6f33f) 2026-11-30T22:45Z, devloop: Build the devloop branch while testing the workflows

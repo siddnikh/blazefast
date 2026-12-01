@@ -1,6 +1,6 @@
-# Screenshots of 9f3206c
+# Screenshots of a00a685
 
-[Commit](https://github.com/siddnikh/blazefast/commit/9f3206c9f684b8daaf390e34009cdee4b46d9d28), [all screenshots](..).
+[Commit](https://github.com/siddnikh/blazefast/commit/a00a685da5efa734b9413b77c910741d5847c7d8), [all screenshots](..).
 
 | Screen | Dark | Light |
 | --- | --- | --- |
