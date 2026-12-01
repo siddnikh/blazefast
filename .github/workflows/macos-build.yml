@@ -29,6 +29,16 @@ env:
   CARGO_INCREMENTAL: "0"
   # How many development prereleases to keep.
   KEEP_DEV_RELEASES: "10"
+  # whisper.cpp tunes for the build machine's CPU by default, and the x86_64
+  # slice is cross-built on an Apple silicon runner. Every Intel Mac that runs
+  # a supported macOS has AVX2, FMA, F16C and BMI2; the arm64 build ignores
+  # these x86 options.
+  GGML_NATIVE: "OFF"
+  GGML_AVX: "ON"
+  GGML_AVX2: "ON"
+  GGML_FMA: "ON"
+  GGML_F16C: "ON"
+  GGML_BMI2: "ON"
 
 jobs:
   build:
