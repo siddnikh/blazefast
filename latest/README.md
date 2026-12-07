@@ -1,6 +1,6 @@
-# Screenshots of 7a3014d
+# Screenshots of 81eac3e
 
-[Commit](https://github.com/siddnikh/blazefast/commit/7a3014d4cd0d17b5da1e7f2331f86ee1d70cfbba), [all screenshots](..).
+[Commit](https://github.com/siddnikh/blazefast/commit/81eac3e905a0d37a39273f59ad1d70604107ba6f), [all screenshots](..).
 
 | Screen | Dark | Light |
 | --- | --- | --- |
