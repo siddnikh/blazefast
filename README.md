@@ -10,6 +10,7 @@
   <a href="LICENSE"><img src="https://img.shields.io/badge/License-MIT-f97316" alt="MIT license"></a>
   <a href="Cargo.toml"><img src="https://img.shields.io/badge/Built_with-Rust-24292f" alt="Built with Rust"></a>
   <img src="https://img.shields.io/badge/Status-work_in_progress-f59e0b" alt="Work in progress">
+  [![M8ven Score](https://m8ven.ai/badge/mcp/siddnikh/blazefast)](https://m8ven.ai/mcp/siddnikh/blazefast?s=readme)
 </p>
 
 > **Work in progress.** BlazeFast is under active development. Builds are
